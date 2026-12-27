@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Drain Player</string>
+    <color name="icon_background">#FF2D2A4A</color>
+    <color name="accent">#FFD0BCFF</color>
+    <style name="Theme.Drain" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

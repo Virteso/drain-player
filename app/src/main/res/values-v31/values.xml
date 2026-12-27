@@ -1,0 +1,4 @@
+<resources>
+    <!-- The wallpaper's color, where the system provides it -->
+    <color name="accent">@android:color/system_accent1_200</color>
+</resources>
