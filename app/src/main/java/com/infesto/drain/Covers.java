@@ -2,9 +2,8 @@ package com.infesto.drain;
 
 import android.content.ContentUris;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
@@ -47,11 +46,7 @@ final class Covers {
 		ImageView view = new ImageView(context);
 		int size = Ui.dp(context, SIZE_DP);
 		view.setLayoutParams(Ui.size(size, size, 0));
-		// Invisible, only to clip the cover to
-		GradientDrawable shape = new GradientDrawable();
-		shape.setCornerRadius(Ui.dp(context, 4));
-		view.setBackground(shape);
-		view.setClipToOutline(true);
+		Ui.round(view, 4, Color.TRANSPARENT);
 		return view;
 	}
 
@@ -65,30 +60,15 @@ final class Covers {
 		for (Song song : songs) {
 			Bitmap cover = cache.get(key(song));
 			if (cover == null) {
-				showIcon(view, icon, tint);
 				load(view, songs);
-				return;
+				break;
 			}
 			if (cover != NONE) {
-				showCover(view, cover);
+				Ui.picture(view, cover, 0, 0, 0);
 				return;
 			}
 		}
-		showIcon(view, icon, tint);
-	}
-
-	private static void showIcon(ImageView view, int icon, int tint) {
-		Ui.pad(view, 8, 8);
-		view.setScaleType(ImageView.ScaleType.FIT_CENTER);
-		view.setImageTintList(ColorStateList.valueOf(tint));
-		view.setImageResource(icon);
-	}
-
-	private static void showCover(ImageView view, Bitmap cover) {
-		view.setPadding(0, 0, 0, 0);
-		view.setScaleType(ImageView.ScaleType.CENTER_CROP);
-		view.setImageTintList(null);
-		view.setImageBitmap(cover);
+		Ui.picture(view, null, icon, tint, 8);
 	}
 
 	private static void load(ImageView view, List<Song> songs) {
@@ -107,7 +87,7 @@ final class Covers {
 			Bitmap found = cover;
 			// Set on the main thread before this runs there
 			if (found != NONE) MAIN.post(() -> {
-				if (view.getTag() == task[0]) showCover(view, found);
+				if (view.getTag() == task[0]) Ui.picture(view, found, 0, 0, 0);
 			});
 		});
 		view.setTag(task[0]);

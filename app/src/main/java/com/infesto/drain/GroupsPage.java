@@ -1,16 +1,15 @@
 package com.infesto.drain;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 /** The songs grouped by folder, artist, album or genre. */
-final class GroupsPage extends Page {
+class GroupsPage extends Page {
 	private final int kind;
 	private final int icon;
-	private List<Group> groups = new ArrayList<>();
+	List<Group> groups = new ArrayList<>();
 
 	GroupsPage(LibraryActivity screen, int kind, int icon) {
 		super(screen);
@@ -21,17 +20,21 @@ final class GroupsPage extends Page {
 	@Override
 	void load() {
 		screen.withLibrary(library -> {
-			groups = Group.all(library.songs, kind);
-			screen.sort.sort(groups, Comparator.comparing(group -> group.name, String.CASE_INSENSITIVE_ORDER), group -> group.changed, group -> group.duration);
-			List<ListScreen.Row> rows = new ArrayList<>();
-			for (Group group : groups) {
-				String summary = Ui.summary(group.songs.size(), group.duration);
-				boolean isAlbum = kind == Group.ALBUM;
-				rows.add(new ListScreen.Row(icon, isAlbum || kind == Group.ARTIST ? Song.first(group.songs) : List.of(),
-					group.name, isAlbum ? group.songs.get(0).artist + " · " + summary : summary, group.key, false));
-			}
-			show(rows, "No music on this device");
+			show(Group.all(library.songs, kind), "No music on this device");
 		});
+	}
+
+	/** Shows these groups, sorted. */
+	void show(List<Group> found, String emptyText) {
+		groups = found;
+		screen.sort.sort(groups, group -> group.name, group -> group.changed, group -> group.duration);
+		List<ListScreen.Row> rows = new ArrayList<>();
+		for (Group group : groups) {
+			String summary = Ui.summary(group.songs.size(), group.duration);
+			rows.add(new ListScreen.Row(icon, kind == Group.FOLDER || kind == Group.GENRE ? List.of() : Song.first(group.songs),
+				group.name, kind == Group.ALBUM ? group.songs.get(0).artist + " · " + summary : summary, group.key, false));
+		}
+		showRows(rows, emptyText);
 	}
 
 	@Override

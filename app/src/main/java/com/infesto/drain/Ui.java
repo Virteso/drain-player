@@ -1,10 +1,13 @@
 package com.infesto.drain;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.text.TextUtils;
@@ -16,6 +19,10 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Helpers for building the screens in code with framework views. The look is always dark. */
 final class Ui {
@@ -36,9 +43,12 @@ final class Ui {
 
 	/** Sets the padding, in dp. */
 	static void pad(View view, int horizontal, int vertical) {
-		int x = dp(view.getContext(), horizontal);
-		int y = dp(view.getContext(), vertical);
-		view.setPadding(x, y, x, y);
+		pad(view, horizontal, vertical, horizontal, vertical);
+	}
+
+	static void pad(View view, int left, int top, int right, int bottom) {
+		float density = view.getResources().getDisplayMetrics().density;
+		view.setPadding(Math.round(left * density), Math.round(top * density), Math.round(right * density), Math.round(bottom * density));
 	}
 
 	static int accent(Context context) {
@@ -48,6 +58,12 @@ final class Ui {
 	/** Size in a linear layout (px, MATCH or WRAP), with a share of the space left over. */
 	static LinearLayout.LayoutParams size(int width, int height, float weight) {
 		return new LinearLayout.LayoutParams(width, height, weight);
+	}
+
+	/** Adds a view to a row or column, where it takes the space left over. */
+	static void fill(LinearLayout parent, View view) {
+		boolean row = parent.getOrientation() == LinearLayout.HORIZONTAL;
+		parent.addView(view, size(row ? 0 : MATCH, row ? WRAP : 0, 1));
 	}
 
 	static LinearLayout column(Context context) {
@@ -92,6 +108,25 @@ final class Ui {
 		view.setImageTintList(ColorStateList.valueOf(color));
 	}
 
+	/** Shows the image over the whole view, or if it's null the tinted icon with this padding (dp) around it. */
+	static void picture(ImageView view, Bitmap image, int icon, int tint, int padding) {
+		boolean none = image == null;
+		if (none) view.setImageResource(icon);
+		else view.setImageBitmap(image);
+		view.setImageTintList(none ? ColorStateList.valueOf(tint) : null);
+		view.setScaleType(none ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+		pad(view, none ? padding : 0, none ? padding : 0);
+	}
+
+	/** Clips the view to round corners (dp), over a color. */
+	static void round(View view, int radius, int color) {
+		GradientDrawable shape = new GradientDrawable();
+		shape.setColor(color);
+		shape.setCornerRadius(dp(view.getContext(), radius));
+		view.setBackground(shape);
+		view.setClipToOutline(true);
+	}
+
 	static ImageButton button(Context context, int icon, String label, int sizeDp, Runnable onClick) {
 		ImageButton button = new ImageButton(context);
 		button.setImageResource(icon);
@@ -111,13 +146,36 @@ final class Ui {
 		view.setOnClickListener(v -> onClick.run());
 	}
 
+	static void toast(Context context, String text) {
+		Toast.makeText(context, text, Toast.LENGTH_SHORT).show();
+	}
+
+	/** Asks before doing something. */
+	static void confirm(Activity activity, String question, String action, Runnable onConfirm) {
+		new AlertDialog.Builder(activity)
+			.setMessage(question)
+			.setNegativeButton("Cancel", null)
+			.setPositiveButton(action, (dialog, which) -> onConfirm.run())
+			.show();
+	}
+
+	/** Runs loading on the IO thread, then showing with its result on the main thread, unless the screen is gone. */
+	static <T> void inBackground(Activity activity, Supplier<T> loading, Consumer<T> showing) {
+		Player.IO.execute(() -> {
+			T result = loading.get();
+			activity.runOnUiThread(() -> {
+				if (!activity.isFinishing() && !activity.isDestroyed()) showing.accept(result);
+			});
+		});
+	}
+
 	/** Title bar: back, title and buttons. */
 	static LinearLayout titleBar(Activity activity, TextView title, Runnable onBack, View... buttons) {
 		LinearLayout bar = row(activity);
 		pad(bar, 4, 4);
 		bar.addView(button(activity, R.drawable.ic_arrow_back, "Back", 48, onBack));
 		pad(title, 8, 0);
-		bar.addView(title, size(0, WRAP, 1));
+		fill(bar, title);
 		for (View button : buttons) bar.addView(button);
 		return bar;
 	}

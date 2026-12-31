@@ -185,7 +185,7 @@ public final class PlaybackService extends Service {
 			.setVisibility(Notification.VISIBILITY_PUBLIC)
 			.setShowWhen(false)
 			.addAction(action(R.drawable.ic_previous, "Previous", PREVIOUS))
-			.addAction(player.isPlaying() ? action(R.drawable.ic_pause, "Pause", TOGGLE) : action(R.drawable.ic_play, "Play", TOGGLE))
+			.addAction(action(player.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play, player.isPlaying() ? "Pause" : "Play", TOGGLE))
 			.addAction(action(R.drawable.ic_next, "Next", NEXT))
 			.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
 			.build();
@@ -200,7 +200,6 @@ public final class PlaybackService extends Service {
 	}
 
 	private PendingIntent openPlayer() {
-		Intent intent = new Intent(this, PlayerActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-		return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+		return PendingIntent.getActivity(this, 0, PlayerActivity.intent(this), PendingIntent.FLAG_IMMUTABLE);
 	}
 }

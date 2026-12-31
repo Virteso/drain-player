@@ -7,6 +7,7 @@ import android.widget.ImageButton;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.ToLongFunction;
 
 /** The sorting buttons for a title bar. Choosing the same one again reverses the order. */
@@ -55,8 +56,9 @@ final class SortBar {
 	}
 
 	/** Sorts items as chosen, those that are otherwise equal by name. */
-	<T> void sort(List<T> items, Comparator<T> byName, ToLongFunction<T> changed, ToLongFunction<T> duration) {
+	<T> void sort(List<T> items, Function<T, String> name, ToLongFunction<T> changed, ToLongFunction<T> duration) {
 		if (key == NONE) return;
+		Comparator<T> byName = Comparator.comparing(name, String.CASE_INSENSITIVE_ORDER);
 		Comparator<T> order = key == NAME ? byName
 			: key == CHANGED ? Comparator.comparingLong(changed).reversed().thenComparing(byName)
 			: Comparator.comparingLong(duration).thenComparing(byName);
@@ -64,6 +66,6 @@ final class SortBar {
 	}
 
 	void sort(List<Song> songs) {
-		sort(songs, Song.BY_TITLE, song -> song.changed, song -> song.duration);
+		sort(songs, song -> song.title, song -> song.changed, song -> song.duration);
 	}
 }

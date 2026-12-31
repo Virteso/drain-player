@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,13 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /** The songs of one group of the library (a folder, artist, album or genre), or of a playlist, which can be edited here. */
 public final class SongsActivity extends ListScreen {
-	/** Besides the kinds of Group. */
-	private static final int PLAYLIST = 0;
-
 	private static final String KIND = "kind";
 	private static final String KEY = "key";
 	private static final String NAME = "name";
@@ -28,7 +23,6 @@ public final class SongsActivity extends ListScreen {
 	/** The group's key, or the playlist's name. */
 	private String key;
 	private SortBar sort;
-	private List<Song> songs = new ArrayList<>();
 
 	/** Shows the group of a kind that has the song. */
 	static void open(Activity from, int kind, Song song) {
@@ -36,7 +30,7 @@ public final class SongsActivity extends ListScreen {
 	}
 
 	static void openPlaylist(Activity from, String name) {
-		open(from, PLAYLIST, name, name);
+		open(from, Group.PLAYLIST, name, name);
 	}
 
 	private static void open(Activity from, int kind, String key, String name) {
@@ -46,7 +40,7 @@ public final class SongsActivity extends ListScreen {
 	@Override
 	protected void onCreate(Bundle state) {
 		super.onCreate(state);
-		kind = getIntent().getIntExtra(KIND, PLAYLIST);
+		kind = getIntent().getIntExtra(KIND, Group.PLAYLIST);
 		key = getIntent().getStringExtra(KEY);
 		sort = new SortBar(this, SortBar.NONE, false, this::load);
 		String name = getIntent().getStringExtra(NAME);
@@ -55,7 +49,7 @@ public final class SongsActivity extends ListScreen {
 			play(() -> paths);
 		});
 		// A playlist has its own order
-		if (kind == PLAYLIST) {
+		if (kind == Group.PLAYLIST) {
 			build(name, null, Ui.button(this, R.drawable.ic_delete, "Delete playlist", 48,
 				() -> PlaylistDialogs.delete(this, List.of(key), this::finish)), play);
 		}
@@ -64,9 +58,9 @@ public final class SongsActivity extends ListScreen {
 
 	@Override
 	void load() {
-		inBackground(() -> {
+		Ui.inBackground(this, () -> {
 			Library library = new Library(this);
-			return kind == PLAYLIST ? Playlists.read(this, key, library) : Group.songs(library.songs, kind, key);
+			return kind == Group.PLAYLIST ? Playlists.read(this, key, library) : Group.songs(library.songs, kind, key);
 		}, found -> {
 			sort.sort(found);
 			show(found);
@@ -75,7 +69,7 @@ public final class SongsActivity extends ListScreen {
 
 	private void show(List<Song> newSongs) {
 		songs = newSongs;
-		show(Row.of(songs), kind == PLAYLIST ? "This playlist is empty.\n\nChoose it in the options of a song, folder, artist or genre to add them" : "No music here");
+		show(Row.of(songs), kind == Group.PLAYLIST ? "This playlist is empty.\n\nChoose it in the options of a song, folder, artist or genre to add them" : "No music here");
 	}
 
 	@Override
@@ -87,7 +81,7 @@ public final class SongsActivity extends ListScreen {
 	Map<String, Runnable> menu(int position) {
 		Song song = songs.get(position);
 		Map<String, Runnable> menu = new LinkedHashMap<>();
-		if (kind == PLAYLIST) {
+		if (kind == Group.PLAYLIST) {
 			menu.put("Move up", () -> move(song, -1));
 			menu.put("Move down", () -> move(song, 1));
 			menu.put("Remove from playlist", () -> remove(Set.of(song.path)));
@@ -97,14 +91,8 @@ public final class SongsActivity extends ListScreen {
 	}
 
 	@Override
-	Supplier<List<String>> paths(List<Integer> positions) {
-		List<String> paths = Song.pathsAt(songs, positions);
-		return () -> paths;
-	}
-
-	@Override
 	void editSelectionMenu(Map<String, Runnable> menu, List<Integer> positions) {
-		if (kind != PLAYLIST) return;
+		if (kind != Group.PLAYLIST) return;
 		List<String> paths = Song.pathsAt(songs, positions);
 		menu.put("Remove from playlist", () -> remove(new HashSet<>(paths)));
 	}
@@ -128,8 +116,6 @@ public final class SongsActivity extends ListScreen {
 
 	private void save(List<Song> edited) {
 		show(edited);
-		inBackground(() -> Playlists.write(this, key, edited), saved -> {
-			if (!saved) Toast.makeText(this, "Couldn't save the playlist", Toast.LENGTH_SHORT).show();
-		});
+		Player.IO.execute(() -> PlaylistDialogs.saved(this, key, Playlists.write(this, key, edited)));
 	}
 }

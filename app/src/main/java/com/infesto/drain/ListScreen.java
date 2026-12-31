@@ -29,7 +29,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -44,7 +43,23 @@ abstract class ListScreen extends Activity {
 	 * A row. The key identifies it (a song's is its path); rows without one can't be selected and have no
 	 * menu. The icon is shown if none of the covers' songs has a cover.
 	 */
-	record Row(int icon, List<Song> covers, String title, String subtitle, String key, boolean isSong) {
+	static final class Row {
+		final int icon;
+		final List<Song> covers;
+		final String title;
+		final String subtitle;
+		final String key;
+		final boolean isSong;
+
+		Row(int icon, List<Song> covers, String title, String subtitle, String key, boolean isSong) {
+			this.icon = icon;
+			this.covers = covers;
+			this.title = title;
+			this.subtitle = subtitle;
+			this.key = key;
+			this.isSong = isSong;
+		}
+
 		static Row of(Song song) {
 			return new Row(R.drawable.ic_note, List.of(song), song.title, song.duration > 0 ? song.artist + " · " + Ui.time(song.duration) : song.artist, song.path, true);
 		}
@@ -57,6 +72,8 @@ abstract class ListScreen extends Activity {
 	}
 
 	private List<Row> rows = new ArrayList<>();
+	/** The songs of the rows, in the screens that only have songs. */
+	List<Song> songs = new ArrayList<>();
 	/** Keys of the selected rows. While there are any, tapping a row selects it too. */
 	private final Set<String> selected = new HashSet<>();
 	private TextView empty;
@@ -158,7 +175,7 @@ abstract class ListScreen extends Activity {
 			else clearSelection();
 		}, normalButtons, selectionButtons));
 		if (header != null) root.addView(header);
-		root.addView(content, Ui.size(Ui.MATCH, 0, 1));
+		Ui.fill(root, content);
 		Ui.show(this, root);
 	}
 
@@ -171,7 +188,10 @@ abstract class ListScreen extends Activity {
 	abstract Map<String, Runnable> menu(int position);
 
 	/** The songs of rows, given by their positions now. The supplier runs on the IO thread, maybe after they changed. */
-	abstract Supplier<List<String>> paths(List<Integer> positions);
+	Supplier<List<String>> paths(List<Integer> positions) {
+		List<String> paths = Song.pathsAt(songs, positions);
+		return () -> paths;
+	}
 
 	/** Changes the options for the selected rows. */
 	void editSelectionMenu(Map<String, Runnable> menu, List<Integer> positions) {}
@@ -199,16 +219,6 @@ abstract class ListScreen extends Activity {
 		empty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
 	}
 
-	/** Runs loading on the IO thread, then showing with its result on the main thread, unless the screen is gone. */
-	<T> void inBackground(Supplier<T> loading, Consumer<T> showing) {
-		Player.IO.execute(() -> {
-			T result = loading.get();
-			runOnUiThread(() -> {
-				if (!isDestroyed()) showing.accept(result);
-			});
-		});
-	}
-
 	/** Plays a list of songs as the queue (see Player.open), and goes to the player. */
 	void play(Supplier<List<String>> paths) {
 		Player.get(this).open(paths);
@@ -222,7 +232,7 @@ abstract class ListScreen extends Activity {
 	}
 
 	private void showPlayer() {
-		startActivity(new Intent(this, PlayerActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+		startActivity(PlayerActivity.intent(this));
 	}
 
 	// --- Selecting ---
@@ -369,7 +379,7 @@ abstract class ListScreen extends Activity {
 
 	private LinearLayout newRow() {
 		LinearLayout row = Ui.row(this);
-		row.setPadding(Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+		Ui.pad(row, 12, 4, 4, 4);
 		row.setMinimumHeight(Ui.dp(this, 56));
 		row.addView(Covers.newView(this));
 		LinearLayout texts = Ui.column(this);
@@ -378,8 +388,8 @@ abstract class ListScreen extends Activity {
 		name.setEllipsize(TextUtils.TruncateAt.END);
 		texts.addView(name);
 		texts.addView(Ui.line(this, "", 14, Ui.DIM));
-		texts.setPadding(Ui.dp(this, 12), 0, 0, 0);
-		row.addView(texts, Ui.size(0, Ui.WRAP, 1));
+		Ui.pad(texts, 12, 0, 0, 0);
+		Ui.fill(row, texts);
 		ImageButton menu = Ui.button(this, R.drawable.ic_more, "Options", 48, () -> {});
 		menu.setOnClickListener(view -> {
 			int position = (int) view.getTag();

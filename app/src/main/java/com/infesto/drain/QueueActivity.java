@@ -1,19 +1,16 @@
 package com.infesto.drain;
 
-import android.app.AlertDialog;
 import android.os.Bundle;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /** The queue: what's played, in playing order. */
 public final class QueueActivity extends ListScreen {
 	private Player player;
-	private List<Song> songs = new ArrayList<>();
+
 	/** The player's queueVersion that's shown. */
 	private int shownVersion = -1;
 
@@ -26,18 +23,14 @@ public final class QueueActivity extends ListScreen {
 
 	private void clear() {
 		if (songs.size() < 2) return;
-		new AlertDialog.Builder(this)
-			.setMessage("Clear the queue? The current song stays.")
-			.setNegativeButton("Cancel", null)
-			.setPositiveButton("Clear", (dialog, which) -> player.remove(new HashSet<>(player.queue())))
-			.show();
+		Ui.confirm(this, "Clear the queue? The current song stays.", "Clear", () -> player.remove(new HashSet<>(player.queue())));
 	}
 
 	@Override
 	void load() {
 		int version = player.queueVersion();
 		List<String> paths = player.queue();
-		inBackground(() -> new Library(this).at(paths), found -> {
+		Ui.inBackground(this, () -> new Library(this).at(paths), found -> {
 			if (version != player.queueVersion()) return; // changed meanwhile, and loading again
 			boolean first = shownVersion < 0;
 			shownVersion = version;
@@ -67,12 +60,6 @@ public final class QueueActivity extends ListScreen {
 		if (song.path.equals(player.path())) menu.remove(SongMenu.PLAY_NEXT);
 		else menu.put("Remove from queue", () -> player.remove(Set.of(song.path)));
 		return menu;
-	}
-
-	@Override
-	Supplier<List<String>> paths(List<Integer> positions) {
-		List<String> paths = Song.pathsAt(songs, positions);
-		return () -> paths;
 	}
 
 	@Override

@@ -18,7 +18,7 @@ final class SongsPage extends Page {
 		screen.withLibrary(library -> {
 			songs = new ArrayList<>(library.songs);
 			screen.sort.sort(songs);
-			show(ListScreen.Row.of(songs), "No music on this device");
+			showRows(ListScreen.Row.of(songs), "No music on this device");
 		});
 	}
 

@@ -13,7 +13,6 @@ import java.util.List;
 
 /** An audio file in the system's media library, which has already read the tags of every file. */
 final class Song {
-	static final Comparator<Song> BY_TITLE = Comparator.comparing(song -> song.title, String.CASE_INSENSITIVE_ORDER);
 
 	/** By artist, then in album order. */
 	static final Comparator<Song> BY_ALBUM = Comparator.comparing((Song song) -> song.artist, String.CASE_INSENSITIVE_ORDER)
@@ -37,18 +36,31 @@ final class Song {
 	/** When the file was last changed, in seconds since 1970. */
 	final long changed;
 
-	private Song(long id, long size, String path, String title, String artist, String album, String genre, long albumId, int track, long duration, long changed) {
+	/** The song in the cursor's current row, with the columns of all. */
+	private Song(Cursor cursor) {
+		path = cursor.getString(0);
+		title = known(cursor.getString(1), AudioFiles.title(path));
+		artist = known(cursor.getString(2), "Unknown artist");
+		album = known(cursor.getString(3), "");
+		genre = known(cursor.getString(4), "Unknown genre");
+		track = cursor.getInt(5);
+		id = cursor.getLong(6);
+		size = cursor.getLong(7);
+		albumId = cursor.getLong(8);
+		duration = cursor.getLong(9);
+		changed = cursor.getLong(10);
+	}
+
+	/** For a file that isn't in the library: named after the file, which may not exist (anymore). */
+	Song(long id, long size, String path) {
 		this.id = id;
 		this.size = size;
 		this.path = path;
-		this.title = title;
-		this.artist = artist;
-		this.album = album;
-		this.genre = genre;
-		this.albumId = albumId;
-		this.track = track;
-		this.duration = duration;
-		this.changed = changed;
+		title = AudioFiles.title(path);
+		artist = new File(path).exists() ? "" : "File not found";
+		album = genre = "";
+		albumId = track = 0;
+		duration = changed = 0;
 	}
 
 	/** With the extension. */
@@ -68,41 +80,15 @@ final class Song {
 		ContentResolver resolver = context.getContentResolver();
 		try (Cursor cursor = resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, columns, filter, null, null)) {
 			while (cursor != null && cursor.moveToNext()) {
-				String path = cursor.getString(0);
-				if (path == null) continue;
-				String title = cursor.getString(1);
-				songs.add(new Song(
-					cursor.getLong(6),
-					cursor.getLong(7),
-					path,
-					title == null || title.isBlank() ? AudioFiles.title(path) : title,
-					known(cursor.getString(2), "Unknown artist"),
-					known(cursor.getString(3), ""),
-					known(cursor.getString(4), "Unknown genre"),
-					cursor.getLong(8),
-					cursor.getInt(5),
-					cursor.getLong(9),
-					cursor.getLong(10)
-				));
+				if (!cursor.isNull(0)) songs.add(new Song(cursor));
 			}
 		}
 		return songs;
 	}
 
-	/** For a file that isn't in the library: named after the file, which may not exist (anymore). */
-	static Song unknown(long id, long size, String path) {
-		return new Song(id, size, path, AudioFiles.title(path), new File(path).exists() ? "" : "File not found", "", "", 0, 0, 0, 0);
-	}
-
 	/** Whether it's in the library, and so has tags. */
 	boolean isKnown() {
 		return !genre.isEmpty();
-	}
-
-	static long duration(List<Song> songs) {
-		long duration = 0;
-		for (Song song : songs) duration += song.duration;
-		return duration;
 	}
 
 	static List<String> paths(List<Song> songs) {

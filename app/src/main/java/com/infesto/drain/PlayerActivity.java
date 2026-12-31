@@ -1,9 +1,9 @@
 package com.infesto.drain;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -12,6 +12,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.Space;
 import android.widget.TextView;
 
 import java.util.List;
@@ -43,7 +44,7 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 		LinearLayout bar = Ui.row(this);
 		Ui.pad(bar, 4, 4);
 		bar.addView(Ui.button(this, R.drawable.ic_library, "Library", 48, () -> open(LibraryActivity.class)));
-		bar.addView(new View(this), Ui.size(0, 0, 1));
+		Ui.fill(bar, new Space(this));
 		bar.addView(Ui.button(this, R.drawable.ic_queue, "Queue", 48, () -> open(QueueActivity.class)));
 		bar.addView(Ui.button(this, R.drawable.ic_playlist_add, "Add to playlist", 48, () -> {
 			String path = player.path();
@@ -59,11 +60,7 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 				setMeasuredDimension(size, size);
 			}
 		};
-		GradientDrawable panel = new GradientDrawable();
-		panel.setColor(Ui.PANEL);
-		panel.setCornerRadius(Ui.dp(this, 16));
-		art.setBackground(panel);
-		art.setClipToOutline(true);
+		Ui.round(art, 16, Ui.PANEL);
 
 		title = Ui.line(this, "", 22, Ui.TEXT);
 		artist = Ui.line(this, "", 16, Ui.DIM);
@@ -75,7 +72,7 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 		total = Ui.text(this, "", 13, Ui.DIM);
 		LinearLayout times = Ui.row(this);
 		times.addView(elapsed);
-		times.addView(new View(this), Ui.size(0, 0, 1));
+		Ui.fill(times, new Space(this));
 		times.addView(total);
 
 		shuffleButton = Ui.button(this, R.drawable.ic_shuffle, "Shuffle", 48, player::toggleShuffle);
@@ -93,7 +90,7 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 			repeatButton
 		};
 		for (View button : all) {
-			if (button != shuffleButton) buttons.addView(new View(this), Ui.size(0, 0, 1));
+			if (button != shuffleButton) Ui.fill(buttons, new Space(this));
 			buttons.addView(button);
 		}
 
@@ -105,7 +102,7 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 		texts.addView(title);
 		texts.addView(artist);
 		LinearLayout song = Ui.row(this);
-		song.addView(texts, Ui.size(0, Ui.WRAP, 1));
+		Ui.fill(song, texts);
 		song.addView(Ui.button(this, R.drawable.ic_more, "Song options", 48, this::showMenu));
 		controls.addView(song);
 		controls.addView(seekBar);
@@ -125,7 +122,7 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 
 		LinearLayout root = Ui.column(this);
 		root.addView(bar);
-		root.addView(content, Ui.size(Ui.MATCH, 0, 1));
+		Ui.fill(root, content);
 		Ui.show(this, root);
 	}
 
@@ -133,16 +130,17 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 	private void showMenu() {
 		String path = player.path();
 		if (path == null) return;
-		Player.IO.execute(() -> {
-			Song song = new Library(this).at(path);
-			runOnUiThread(() -> {
-				if (isFinishing()) return;
-				Map<String, Runnable> menu = SongMenu.of(this, song);
-				menu.remove(SongMenu.PLAY_NEXT);
-				menu.remove(SongMenu.ADD_TO_QUEUE);
-				SongMenu.show(this, song.title, menu);
-			});
+		Ui.inBackground(this, () -> new Library(this).at(path), song -> {
+			Map<String, Runnable> menu = SongMenu.of(this, song);
+			menu.remove(SongMenu.PLAY_NEXT);
+			menu.remove(SongMenu.ADD_TO_QUEUE);
+			SongMenu.show(this, song.title, menu);
 		});
+	}
+
+	/** Goes to the player, closing what's over it. */
+	static Intent intent(Context context) {
+		return new Intent(context, PlayerActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
 	}
 
 	private void open(Class<? extends Activity> screen) {
@@ -177,17 +175,7 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 			artist.setText(track == null ? "" : track.artist);
 		}
 
-		if (track != null && track.art != null) {
-			art.setImageTintList(null);
-			art.setPadding(0, 0, 0, 0);
-			art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-			art.setImageBitmap(track.art);
-		} else {
-			Ui.pad(art, 48, 48);
-			art.setScaleType(ImageView.ScaleType.FIT_CENTER);
-			art.setImageResource(R.drawable.ic_note);
-			Ui.tint(art, Ui.DIM);
-		}
+		Ui.picture(art, track == null ? null : track.art, R.drawable.ic_note, Ui.DIM, 48);
 
 		playButton.setImageResource(player.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
 		playButton.setContentDescription(player.isPlaying() ? "Pause" : "Play");

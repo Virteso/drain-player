@@ -8,9 +8,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Songs of the library that belong together: those in one folder, by one artist, ... */
+/** Songs of the library that belong together: those in one folder, by one artist, in one playlist, ... */
 final class Group {
 	// What songs are grouped by
+	/** Not in the library: see Playlists. */
+	static final int PLAYLIST = 0;
 	static final int FOLDER = 1;
 	static final int ARTIST = 2;
 	static final int GENRE = 3;
@@ -24,7 +26,7 @@ final class Group {
 	long changed;
 	long duration;
 
-	private Group(String key, String name) {
+	Group(String key, String name) {
 		this.key = key;
 		this.name = name;
 	}

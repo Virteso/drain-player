@@ -15,16 +15,8 @@ final class Track {
 	final int duration;
 	final Bitmap art;
 
-	private Track(String title, String artist, String album, int duration, Bitmap art) {
-		this.title = title;
-		this.artist = artist;
-		this.album = album;
-		this.duration = duration;
-		this.art = art;
-	}
-
 	/** Reads the tags; without readable ones, the title is the file name. Not for the main thread. */
-	static Track read(String path, boolean withArt) {
+	Track(String path, boolean withArt) {
 		String title = null, artist = null, album = null;
 		int duration = 0;
 		Bitmap art = null;
@@ -40,8 +32,11 @@ final class Track {
 		} catch (Exception e) {
 			// Broken or unreadable file: shown by its name, and playing it reports the problem
 		}
-		if (title == null || title.isBlank()) title = AudioFiles.title(path);
-		return new Track(title, artist == null ? "" : artist, album == null ? "" : album, duration, art);
+		this.title = title == null || title.isBlank() ? AudioFiles.title(path) : title;
+		this.artist = artist == null ? "" : artist;
+		this.album = album == null ? "" : album;
+		this.duration = duration;
+		this.art = art;
 	}
 
 	private static Bitmap decode(byte[] picture) {

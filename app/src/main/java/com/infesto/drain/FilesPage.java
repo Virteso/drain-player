@@ -7,7 +7,6 @@ import android.os.storage.StorageVolume;
 import java.io.File;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +20,21 @@ final class FilesPage extends Page {
 	private static final File NO_FOLDER = new File("");
 
 	/** A folder, or an audio file if it has a song. */
-	private record Entry(File file, String name, long changed, long duration, Song song) {}
+	private static final class Entry {
+		final File file;
+		final String name;
+		final long changed;
+		final long duration;
+		final Song song;
+
+		Entry(File file, String name, long duration, Song song) {
+			this.file = file;
+			this.name = name;
+			this.changed = file.lastModified();
+			this.duration = duration;
+			this.song = song;
+		}
+	}
 
 	/** The storages' top folders (internal, SD card, ...) and their names. */
 	private final Map<File, String> storages = new LinkedHashMap<>();
@@ -77,7 +90,7 @@ final class FilesPage extends Page {
 	@Override
 	void load() {
 		File shown = folder;
-		screen.withLibrary(library -> screen.inBackground(() -> list(shown, library), found -> {
+		screen.withLibrary(library -> Ui.inBackground(screen, () -> list(shown, library), found -> {
 			if (folder != shown) return;
 			// The last browsed folder may be gone (deleted, card removed)
 			File first = storages.keySet().iterator().next();
@@ -89,7 +102,7 @@ final class FilesPage extends Page {
 			if (!isShown()) return;
 			entries = found == null ? new ArrayList<>() : found;
 			File parent = parent();
-			if (parent != null) entries.add(0, new Entry(parent, "..", 0, 0, null));
+			if (parent != null) entries.add(0, new Entry(parent, "..", 0, null));
 			if (shown != null) Prefs.get(screen).edit().putString(Prefs.BROWSED, shown.getPath()).apply();
 			List<ListScreen.Row> rows = new ArrayList<>();
 			for (Entry entry : entries) {
@@ -97,7 +110,7 @@ final class FilesPage extends Page {
 				rows.add(new ListScreen.Row(isFolder ? R.drawable.ic_folder : R.drawable.ic_note, isFolder ? List.of() : List.of(entry.song), entry.name,
 					entry.duration > 0 ? Ui.time(entry.duration) : "", entry.file.equals(parent) ? null : entry.file.getPath(), !isFolder));
 			}
-			show(rows, "No music here");
+			showRows(rows, "No music here");
 		}));
 	}
 
@@ -110,12 +123,12 @@ final class FilesPage extends Page {
 		else AudioFiles.list(shown, folders, files);
 
 		List<Entry> found = new ArrayList<>();
-		for (File file : folders) found.add(new Entry(file, name(file), file.lastModified(), library.durationIn(file), null));
+		for (File file : folders) found.add(new Entry(file, name(file), library.durationIn(file), null));
 		sort(found);
 		List<Entry> songs = new ArrayList<>();
 		for (File file : files) {
 			Song song = library.at(file.getPath());
-			songs.add(new Entry(file, file.getName(), file.lastModified(), song.duration, song));
+			songs.add(new Entry(file, file.getName(), song.duration, song));
 		}
 		sort(songs);
 		found.addAll(songs);
@@ -123,7 +136,7 @@ final class FilesPage extends Page {
 	}
 
 	private void sort(List<Entry> list) {
-		screen.sort.sort(list, Comparator.comparing(Entry::name, String.CASE_INSENSITIVE_ORDER), Entry::changed, Entry::duration);
+		screen.sort.sort(list, entry -> entry.name, entry -> entry.changed, entry -> entry.duration);
 	}
 
 	@Override

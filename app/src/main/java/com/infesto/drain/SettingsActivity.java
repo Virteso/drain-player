@@ -42,7 +42,7 @@ public final class SettingsActivity extends Activity {
 		scroll.addView(column);
 		LinearLayout root = Ui.column(this);
 		root.addView(Ui.titleBar(this, Ui.line(this, "Settings", 20, Ui.TEXT), this::finish));
-		root.addView(scroll, Ui.size(Ui.MATCH, 0, 1));
+		Ui.fill(root, scroll);
 		Ui.show(this, root);
 	}
 
@@ -61,7 +61,7 @@ public final class SettingsActivity extends Activity {
 		LinearLayout row = Ui.row(this);
 		Ui.clickable(row, toggle::toggle);
 		Ui.pad(row, 20, 14);
-		row.addView(texts, Ui.size(0, Ui.WRAP, 1));
+		Ui.fill(row, texts);
 		row.addView(toggle);
 		return row;
 	}
@@ -70,16 +70,13 @@ public final class SettingsActivity extends Activity {
 	private LinearLayout format(String name, String mime, int encoding, int rate) {
 		LinearLayout row = Ui.row(this);
 		Ui.pad(row, 20, 10);
-		row.addView(Ui.text(this, name, 16, Ui.TEXT), Ui.size(0, Ui.WRAP, 1));
+		Ui.fill(row, Ui.text(this, name, 16, Ui.TEXT));
 		TextView value = Ui.text(this, "", 16, Ui.DIM);
 		row.addView(value);
 		// Asking the system takes a moment
-		Player.IO.execute(() -> {
-			String how = decoder(mime, encoding, rate);
-			runOnUiThread(() -> {
-				value.setText(how);
-				if (!how.equals(SOFTWARE)) value.setTextColor(Ui.accent(this));
-			});
+		Ui.inBackground(this, () -> decoder(mime, encoding, rate), how -> {
+			value.setText(how);
+			if (!how.equals(SOFTWARE)) value.setTextColor(Ui.accent(this));
 		});
 		return row;
 	}

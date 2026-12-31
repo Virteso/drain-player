@@ -1,50 +1,41 @@
 package com.infesto.drain;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 /** All playlists: opening, creating, renaming and deleting them. */
-final class PlaylistsPage extends Page {
-	private record Playlist(String name, long edited, int size, long duration, List<Song> covers) {}
-
-	private List<Playlist> playlists = new ArrayList<>();
+final class PlaylistsPage extends GroupsPage {
 
 	PlaylistsPage(LibraryActivity screen) {
-		super(screen);
+		super(screen, Group.PLAYLIST, R.drawable.ic_playlist);
 	}
 
 	@Override
 	void load() {
-		screen.withLibrary(library -> screen.inBackground(() -> {
-			List<Playlist> found = new ArrayList<>();
+		screen.withLibrary(library -> Ui.inBackground(screen, () -> {
+			List<Group> found = new ArrayList<>();
 			for (String name : Playlists.names(screen)) {
-				List<Song> songs = Playlists.read(screen, name, library);
-				found.add(new Playlist(name, Playlists.lastEdited(screen, name), songs.size(), Song.duration(songs), Song.first(songs)));
+				Group playlist = new Group(name, name);
+				playlist.songs.addAll(Playlists.read(screen, name, library));
+				playlist.changed = Playlists.lastEdited(screen, name);
+				for (Song song : playlist.songs) playlist.duration += song.duration;
+				found.add(playlist);
 			}
 			return found;
-		}, found -> {
-			playlists = found;
-			screen.sort.sort(playlists, Comparator.comparing(Playlist::name, String.CASE_INSENSITIVE_ORDER), Playlist::edited, Playlist::duration);
-			List<ListScreen.Row> rows = new ArrayList<>();
-			for (Playlist playlist : playlists) {
-				rows.add(new ListScreen.Row(R.drawable.ic_playlist, playlist.covers, playlist.name, Ui.summary(playlist.size, playlist.duration), playlist.name, false));
-			}
-			show(rows, "No playlists yet.\n\nTap + to create one, or choose one in a song's options");
-		}));
+		}, found -> show(found, "No playlists yet.\n\nTap + to create one, or choose one in a song's options")));
 	}
 
 	@Override
 	void onClick(int position) {
-		SongsActivity.openPlaylist(screen, playlists.get(position).name);
+		SongsActivity.openPlaylist(screen, groups.get(position).name);
 	}
 
 	@Override
 	Map<String, Runnable> menu(int position) {
-		String name = playlists.get(position).name;
+		String name = groups.get(position).name;
 		Supplier<List<String>> paths = paths(List.of(position));
 		Map<String, Runnable> menu = new LinkedHashMap<>();
 		menu.put("Play", () -> screen.play(paths));
@@ -79,7 +70,7 @@ final class PlaylistsPage extends Page {
 
 	private List<String> names(List<Integer> positions) {
 		List<String> names = new ArrayList<>();
-		for (int position : positions) names.add(playlists.get(position).name);
+		for (int position : positions) names.add(groups.get(position).name);
 		return names;
 	}
 

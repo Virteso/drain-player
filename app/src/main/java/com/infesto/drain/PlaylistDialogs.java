@@ -9,7 +9,7 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.Toast;
+
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,37 +32,32 @@ final class PlaylistDialogs {
 	 * are in, then the last edited ones. The supplier runs on the IO thread.
 	 */
 	static void add(Activity activity, Supplier<List<String>> paths) {
-		Context context = activity.getApplicationContext();
-		Player.IO.execute(() -> {
-			Library library = new Library(context);
+		Ui.<Runnable>inBackground(activity, () -> {
+			Library library = new Library(activity);
 			List<Song> songs = library.at(paths.get());
-			if (songs.isEmpty()) return;
+			if (songs.isEmpty()) return () -> {};
 			List<String> chosen = Song.paths(songs);
-			List<String> names = Playlists.names(context);
+			List<String> names = Playlists.names(activity);
 			Map<String, Long> edited = new HashMap<>();
 			Set<String> with = new HashSet<>();
 			for (String name : names) {
-				edited.put(name, Playlists.lastEdited(context, name));
-				if (new HashSet<>(Song.paths(Playlists.read(context, name, library))).containsAll(chosen)) with.add(name);
+				edited.put(name, Playlists.lastEdited(activity, name));
+				if (new HashSet<>(Song.paths(Playlists.read(activity, name, library))).containsAll(chosen)) with.add(name);
 			}
 			names.sort(Comparator.comparing((String name) -> !with.contains(name)).thenComparing(edited::get, Comparator.reverseOrder()));
-			activity.runOnUiThread(() -> {
-				if (!activity.isFinishing()) show(activity, paths, library, songs, names, with);
-			});
-		});
+			return () -> show(activity, paths, library, songs, names, with);
+		}, Runnable::run);
 	}
 
 	private static void show(Activity activity, Supplier<List<String>> paths, Library library, List<Song> songs, List<String> names, Set<String> with) {
 		LinearLayout title = Ui.row(activity);
-		title.setPadding(Ui.dp(activity, 24), Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 4));
-		title.addView(Ui.line(activity, "Playlists", 20, Ui.TEXT), Ui.size(0, Ui.WRAP, 1));
+		Ui.pad(title, 24, 12, 12, 4);
+		Ui.fill(title, Ui.line(activity, "Playlists", 20, Ui.TEXT));
 		AlertDialog.Builder builder = new AlertDialog.Builder(activity)
 			.setCustomTitle(title)
 			.setPositiveButton("✓", null)
 			// A playlist shown behind the dialog may have changed
-			.setOnDismissListener(dialog -> {
-				if (activity instanceof ListScreen screen) screen.load();
-			});
+			.setOnDismissListener(dialog -> reload(activity));
 		if (names.isEmpty()) {
 			builder.setMessage("No playlists");
 		} else {
@@ -86,14 +81,18 @@ final class PlaylistDialogs {
 	/** Asks for a name and creates a playlist with the songs at paths. The supplier runs on the IO thread. */
 	static void create(Activity activity, Supplier<List<String>> paths) {
 		create(activity, paths, () -> {
-			Toast.makeText(activity, "Playlist created", Toast.LENGTH_SHORT).show();
-			if (activity instanceof ListScreen screen) screen.load();
+			Ui.toast(activity, "Playlist created");
+			reload(activity);
 		});
+	}
+
+	private static void reload(Activity activity) {
+		if (activity instanceof ListScreen screen) screen.load();
 	}
 
 	static void createFromQueue(Activity activity) {
 		List<String> paths = Player.get(activity).queue();
-		if (paths.isEmpty()) Toast.makeText(activity, "The queue is empty", Toast.LENGTH_SHORT).show();
+		if (paths.isEmpty()) Ui.toast(activity, "The queue is empty");
 		else create(activity, () -> paths);
 	}
 
@@ -101,13 +100,8 @@ final class PlaylistDialogs {
 	private static void create(Activity activity, Supplier<List<String>> paths, Runnable onCreated) {
 		name(activity, "New playlist", "", name -> {
 			if (!isFree(activity, name)) return;
-			Context context = activity.getApplicationContext();
-			Player.IO.execute(() -> {
-				boolean created = Playlists.write(context, name, new Library(context).at(paths.get()));
-				activity.runOnUiThread(() -> {
-					if (!created) Toast.makeText(context, "Couldn't save " + name, Toast.LENGTH_SHORT).show();
-					else if (!activity.isFinishing()) onCreated.run();
-				});
+			Ui.inBackground(activity, () -> saved(activity, name, Playlists.write(activity, name, new Library(activity).at(paths.get()))), created -> {
+				if (created) onCreated.run();
 			});
 		});
 	}
@@ -115,34 +109,27 @@ final class PlaylistDialogs {
 	/** Deletes playlists once the user confirms it. onDeleted runs on the main thread, if the activity is still there. */
 	static void delete(Activity activity, List<String> names, Runnable onDeleted) {
 		String which = names.size() == 1 ? "the playlist " + names.get(0) : names.size() + " playlists";
-		new AlertDialog.Builder(activity)
-			.setMessage("Delete " + which + "? The music files stay.")
-			.setNegativeButton("Cancel", null)
-			.setPositiveButton("Delete", (dialog, button) -> {
-				Context context = activity.getApplicationContext();
-				// On the IO thread, after any change still being saved
-				Player.IO.execute(() -> {
-					for (String name : names) Playlists.delete(context, name);
-					activity.runOnUiThread(() -> {
-						if (!activity.isFinishing()) onDeleted.run();
-					});
-				});
-			})
-			.show();
+		// On the IO thread, after any change still being saved
+		Ui.confirm(activity, "Delete " + which + "? The music files stay.", "Delete", () -> Ui.inBackground(activity, () -> {
+			for (String name : names) Playlists.delete(activity, name);
+			return onDeleted;
+		}, Runnable::run));
 	}
 
 	private static void change(Activity activity, String name, List<Song> songs, boolean add, Library library) {
-		Context context = activity.getApplicationContext();
-		Player.IO.execute(() -> {
-			if (Playlists.change(context, name, songs, add, library)) return;
-			activity.runOnUiThread(() -> Toast.makeText(context, "Couldn't save " + name, Toast.LENGTH_SHORT).show());
-		});
+		Player.IO.execute(() -> saved(activity, name, Playlists.change(activity, name, songs, add, library)));
+	}
+
+	/** Tells the user when a playlist wasn't saved, even if the activity is gone. Returns whether it was. */
+	static boolean saved(Activity activity, String name, boolean saved) {
+		if (!saved) activity.runOnUiThread(() -> Ui.toast(activity.getApplicationContext(), "Couldn't save " + name));
+		return saved;
 	}
 
 	/** Whether a new playlist can have this name; tells the user if not. */
 	static boolean isFree(Context context, String name) {
 		boolean free = !Playlists.exists(context, name);
-		if (!free) Toast.makeText(context, name + " already exists", Toast.LENGTH_SHORT).show();
+		if (!free) Ui.toast(context, name + " already exists");
 		return free;
 	}
 

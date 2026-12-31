@@ -57,7 +57,7 @@ abstract class Page {
 		return screen.page() == this;
 	}
 
-	void show(List<ListScreen.Row> rows, String emptyText) {
+	void showRows(List<ListScreen.Row> rows, String emptyText) {
 		if (isShown()) screen.show(rows, emptyText);
 	}
 }

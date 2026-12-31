@@ -41,7 +41,7 @@ final class Library {
 		List<Song> sameSize = bySize.getOrDefault(size, List.of());
 		for (Song other : sameSize) if (other.fileName().equals(name)) return other;
 		if (inPlace != null) return inPlace;
-		return sameSize.size() == 1 ? sameSize.get(0) : Song.unknown(id, size, path);
+		return sameSize.size() == 1 ? sameSize.get(0) : new Song(id, size, path);
 	}
 
 	/** The songs at these paths, in that order. */
@@ -53,7 +53,7 @@ final class Library {
 
 	Song at(String path) {
 		Song song = byPath.get(path);
-		return song != null ? song : Song.unknown(-1, new File(path).length(), path);
+		return song != null ? song : new Song(-1, new File(path).length(), path);
 	}
 
 	/** Total duration of the songs in a folder and its subfolders. */

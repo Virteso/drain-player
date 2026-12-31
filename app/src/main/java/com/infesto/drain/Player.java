@@ -12,7 +12,6 @@ import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
@@ -197,7 +196,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 			main.post(() -> {
 				if (request != openCount) return;
 				if (found.isEmpty()) {
-					toast("No music here");
+					Ui.toast(context, "No music here");
 					return;
 				}
 				files = found;
@@ -253,11 +252,11 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 			Set<String> added = new LinkedHashSet<>(paths.get());
 			main.post(() -> {
 				if (added.isEmpty()) {
-					toast("No music here");
+					Ui.toast(context, "No music here");
 					return;
 				}
 				insert(added, asNext);
-				toast(asNext ? "Playing next" : "Added to queue");
+				Ui.toast(context, asNext ? "Playing next" : "Added to queue");
 			});
 		});
 	}
@@ -447,7 +446,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 		changed();
 		boolean withArt = Prefs.isOn(context, Prefs.ART);
 		IO.execute(() -> {
-			Track read = Track.read(path, withArt);
+			Track read = new Track(path, withArt);
 			main.post(() -> {
 				if (!path.equals(path())) return;
 				track = read;
@@ -566,7 +565,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 	}
 
 	private void skipFailed() {
-		toast("Can't play " + AudioFiles.title(path()));
+		Ui.toast(context, "Can't play " + AudioFiles.title(path()));
 		int following = following();
 		if (following < 0 || following == index || ++failures >= queue.size()) {
 			releasePlayers();
@@ -575,10 +574,6 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 		} else {
 			load(following, 0);
 		}
-	}
-
-	private void toast(String text) {
-		Toast.makeText(context, text, Toast.LENGTH_SHORT).show();
 	}
 
 	@Override

@@ -27,6 +27,7 @@ android {
             }
             isMinifyEnabled = true
             isShrinkResources = true
+            vcsInfo.include = false
         }
     }
     compileOptions {

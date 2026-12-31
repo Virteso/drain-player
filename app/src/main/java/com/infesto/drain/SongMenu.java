@@ -49,7 +49,7 @@ final class SongMenu {
 	}
 
 	private static void info(Activity activity, Song song) {
-		Player.IO.execute(() -> {
+		Ui.inBackground(activity, () -> {
 			String type = null, bitrate = null;
 			try (MediaMetadataRetriever tags = new MediaMetadataRetriever()) {
 				tags.setDataSource(song.path);
@@ -71,11 +71,8 @@ final class SongMenu {
 					DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_YEAR | DateUtils.FORMAT_SHOW_TIME));
 			}
 			line(text, "File", song.path);
-			activity.runOnUiThread(() -> {
-				if (activity.isFinishing()) return;
-				new AlertDialog.Builder(activity).setTitle(song.title).setMessage(text.toString().trim()).setPositiveButton("Close", null).show();
-			});
-		});
+			return text.toString().trim();
+		}, text -> new AlertDialog.Builder(activity).setTitle(song.title).setMessage(text).setPositiveButton("Close", null).show());
 	}
 
 	private static void line(StringBuilder text, String label, String value) {

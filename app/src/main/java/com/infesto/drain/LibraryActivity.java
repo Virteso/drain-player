@@ -106,7 +106,7 @@ public final class LibraryActivity extends ListScreen {
 			use.accept(library);
 			return;
 		}
-		inBackground(() -> new Library(this), loaded -> {
+		Ui.inBackground(this, () -> new Library(this), loaded -> {
 			library = loaded;
 			use.accept(loaded);
 		});
