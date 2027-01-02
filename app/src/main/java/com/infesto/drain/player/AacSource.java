@@ -4,7 +4,6 @@ import android.content.Context;
 import android.media.MediaDataSource;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
-import android.net.Uri;
 
 import com.infesto.drain.media.MediaFiles;
 
@@ -73,17 +72,8 @@ final class AacSource extends MediaDataSource {
 	static AacSource open(Context context, String path) {
 		MediaExtractor extractor = new MediaExtractor();
 		try {
-			if (MediaFiles.isFile(path)) extractor.setDataSource(path);
-			else extractor.setDataSource(context, Uri.parse(path), null);
-			for (int i = 0; i < extractor.getTrackCount(); i++) {
-				MediaFormat format = extractor.getTrackFormat(i);
-				String type = format.getString(MediaFormat.KEY_MIME);
-				if (!type.startsWith("audio/")) continue;
-				// The first one is played
-				if (!type.equals(MediaFormat.MIMETYPE_AUDIO_AAC)) break;
-				extractor.selectTrack(i);
-				return new AacSource(extractor, format);
-			}
+			MediaFormat format = MediaFiles.selectSound(context, extractor, path);
+			if (format != null && format.getString(MediaFormat.KEY_MIME).equals(MediaFormat.MIMETYPE_AUDIO_AAC)) return new AacSource(extractor, format);
 		} catch (IOException | RuntimeException e) {
 			// Not readable, or something is missing
 		}

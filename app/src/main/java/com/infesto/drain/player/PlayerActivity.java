@@ -40,13 +40,13 @@ import java.util.Map;
 
 /**
  * What's playing and its controls. A video fills the screen, with the controls over it for a moment after
- * a tap; it can also be swiped and double tapped to seek (see VideoGestures). It's shown by a SurfaceView, whose frames go from the hardware decoder to the display without
- * being drawn by the app.
+ * a tap; it can also be swiped and double tapped to seek (see VideoGestures).
+ * It's shown by a SurfaceView, whose frames go from the hardware decoder to the display without being
+ * drawn by the app.
  */
 public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarChangeListener, SurfaceHolder.Callback, VideoGestures.Listener {
 	/** How long the controls stay over a playing video (ms). */
 	private static final int CONTROLS_TIME = 3000;
-	/** How long it's shown how far a double tap seeked (ms). */
 
 	private Player player;
 	/** Whether the layout is the one for videos. The fields up to swipeTarget are only for those. */
@@ -440,8 +440,7 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 		if (video) updateVideo();
 		else Ui.picture(art, track == null ? null : track.art, R.drawable.ic_note, Ui.DIM, 48);
 
-		playButton.setImageResource(player.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
-		playButton.setContentDescription(player.isPlaying() ? "Pause" : "Play");
+		Ui.playButton(playButton, player.isPlaying());
 		int accent = Ui.accent(this);
 		Ui.tint(shuffleButton, player.isShuffled() ? accent : Ui.DIM);
 		shuffleButton.setContentDescription(player.isShuffled() ? "Shuffle: on" : "Shuffle: off");

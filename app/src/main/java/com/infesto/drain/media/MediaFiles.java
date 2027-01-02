@@ -2,6 +2,8 @@ package com.infesto.drain.media;
 
 import android.content.Context;
 import android.database.Cursor;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
@@ -58,10 +60,25 @@ public final class MediaFiles {
 		return uri.toString();
 	}
 
-	/** Opens a file or an address for reading. */
+	/** To open a file, or what another app lent. */
+	public static Uri uri(String path) {
+		return isFile(path) ? Uri.fromFile(new File(path)) : Uri.parse(path);
+	}
+
 	public static ParcelFileDescriptor open(Context context, String path) throws IOException {
-		return isFile(path) ? ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY)
-			: context.getContentResolver().openFileDescriptor(Uri.parse(path), "r");
+		return context.getContentResolver().openFileDescriptor(uri(path), "r");
+	}
+
+	/** Opens a file in the extractor, and selects the sound that's played: the first. Returns null if there's none. */
+	public static MediaFormat selectSound(Context context, MediaExtractor extractor, String path) throws IOException {
+		extractor.setDataSource(context, uri(path), null);
+		for (int i = 0; i < extractor.getTrackCount(); i++) {
+			MediaFormat format = extractor.getTrackFormat(i);
+			if (!format.getString(MediaFormat.KEY_MIME).startsWith("audio/")) continue;
+			extractor.selectTrack(i);
+			return format;
+		}
+		return null;
 	}
 
 	/** Goes by the extension, as the system's media library does. Doesn't read the disk. */

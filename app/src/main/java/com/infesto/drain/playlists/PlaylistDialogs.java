@@ -3,11 +3,7 @@ package com.infesto.drain.playlists;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
-import android.text.InputFilter;
 import android.text.InputType;
-import android.view.WindowManager;
-import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import com.infesto.drain.R;
@@ -142,27 +138,9 @@ public final class PlaylistDialogs {
 
 	/** Asks for a playlist name; onName gets a usable one, which may exist already. */
 	public static void name(Activity activity, String title, String current, Consumer<String> onName) {
-		EditText input = new EditText(activity);
-		input.setSingleLine();
-		input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-		input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(MAX_NAME) });
-		input.setHint("Name");
-		input.setText(current);
-		input.selectAll();
-		FrameLayout frame = new FrameLayout(activity);
-		Ui.pad(frame, 20, 8);
-		frame.addView(input);
-		AlertDialog dialog = new AlertDialog.Builder(activity)
-			.setTitle(title)
-			.setView(frame)
-			.setNegativeButton("Cancel", null)
-			.setPositiveButton("OK", (d, which) -> {
-				String name = Playlists.clean(input.getText().toString());
-				if (!name.isEmpty()) onName.accept(name);
-			})
-			.create();
-		dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-		dialog.show();
-		input.requestFocus();
+		Ui.ask(activity, title, "Name", current, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, MAX_NAME, typed -> {
+			String name = Playlists.clean(typed);
+			if (!name.isEmpty()) onName.accept(name);
+		});
 	}
 }

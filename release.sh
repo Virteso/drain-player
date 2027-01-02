@@ -17,7 +17,7 @@ rm -f "$out"/*.apk
 sdk=${ANDROID_HOME:-$(sed -n 's/^sdk\.dir=//p' local.properties)}
 apksigner=$(find "$sdk"/build-tools/*/apksigner | sort -V | tail -n 1)
 # Every debug key has this password
-"$apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --v4-signing-enabled false \
+"$apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --v1-signing-enabled false --v4-signing-enabled false \
 	--out "$out/app-release.apk" "$out/app-release-unsigned.apk"
 "$apksigner" verify "$out/app-release.apk"
 echo "Signed: $out/app-release.apk"

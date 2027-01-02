@@ -4,17 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.media.AudioFormat;
-import android.media.AudioManager;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.text.InputFilter;
 import android.text.InputType;
-import android.view.WindowManager;
-import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -112,25 +107,9 @@ public final class SettingsActivity extends Activity {
 	}
 
 	private void askTapSeek(TextView value) {
-		EditText input = new EditText(this);
-		input.setInputType(InputType.TYPE_CLASS_NUMBER);
-		input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(3)});
-		input.setHint("Seconds");
-		FrameLayout frame = new FrameLayout(this);
-		Ui.pad(frame, 20, 8);
-		frame.addView(input);
-		AlertDialog dialog = new AlertDialog.Builder(this)
-			.setTitle("Seconds to seek")
-			.setView(frame)
-			.setNegativeButton("Cancel", null)
-			.setPositiveButton("OK", (d, which) -> {
-				String typed = input.getText().toString();
-				if (!typed.isEmpty() && Integer.parseInt(typed) > 0) setTapSeek(value, Integer.parseInt(typed));
-			})
-			.create();
-		dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-		dialog.show();
-		input.requestFocus();
+		Ui.ask(this, "Seconds to seek", "Seconds", "", InputType.TYPE_CLASS_NUMBER, 3, typed -> {
+			if (!typed.isEmpty() && Integer.parseInt(typed) > 0) setTapSeek(value, Integer.parseInt(typed));
+		});
 	}
 
 	/** Leads to Android's settings for how subtitles look. */
@@ -164,12 +143,7 @@ public final class SettingsActivity extends Activity {
 	}
 
 	private static String decoder(String mime, int encoding, int rate) {
-		boolean offload = encoding != 0 && AudioManager.isOffloadedPlaybackSupported(new AudioFormat.Builder()
-			.setEncoding(encoding)
-			.setSampleRate(rate)
-			.setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-			.build(), Player.MUSIC);
-		return offload ? "Audio DSP" : hasHardwareCodec(mime) ? "Hardware codec" : SOFTWARE;
+		return Player.isOffloadable(encoding, rate, 2) ? "Audio DSP" : hasHardwareCodec(mime) ? "Hardware codec" : SOFTWARE;
 	}
 
 	private static boolean hasHardwareCodec(String mime) {

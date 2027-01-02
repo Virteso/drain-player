@@ -7,7 +7,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -386,8 +385,7 @@ public abstract class ListScreen extends Activity {
 		String path = player.path();
 		playing.setVisibility(path == null ? View.GONE : View.VISIBLE);
 		playingTitle.setText(player.title());
-		playButton.setImageResource(player.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
-		playButton.setContentDescription(player.isPlaying() ? "Pause" : "Play");
+		Ui.playButton(playButton, player.isPlaying());
 		if (TextUtils.equals(path, shownPath)) return;
 		shownPath = path;
 		adapter.notifyDataSetChanged();
@@ -426,7 +424,11 @@ public abstract class ListScreen extends Activity {
 	/** Asks for access again, in the system settings once Android no longer shows its dialog. */
 	private void askAgain() {
 		if (shouldShowRequestPermissionRationale(permissions()[0])) requestPermissions(permissions(), 0);
-		else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+		else openSettings(this, Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+	}
+
+	private static void openSettings(Activity activity, String action) {
+		activity.startActivity(new Intent(action, Uri.fromParts("package", activity.getPackageName(), null)));
 	}
 
 	/** Without access to all files Android leaves hidden ones out of folders. */
@@ -438,7 +440,7 @@ public abstract class ListScreen extends Activity {
 	static boolean canAccessAll(Activity activity, String reason) {
 		if (Environment.isExternalStorageManager()) return true;
 		Ui.toast(activity, reason);
-		activity.startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", activity.getPackageName(), null)));
+		openSettings(activity, Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
 		return false;
 	}
 

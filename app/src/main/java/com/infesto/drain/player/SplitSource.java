@@ -2,11 +2,9 @@ package com.infesto.drain.player;
 
 import android.content.Context;
 import android.media.AudioFormat;
-import android.media.AudioManager;
 import android.media.MediaDataSource;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
-import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 
 import com.infesto.drain.media.MediaFiles;
@@ -51,24 +49,15 @@ final class SplitSource extends MediaDataSource {
 	static boolean isOffloadable(Context context, String path) {
 		MediaExtractor extractor = new MediaExtractor();
 		try {
-			if (MediaFiles.isFile(path)) extractor.setDataSource(path);
-			else extractor.setDataSource(context, Uri.parse(path), null);
-			for (int i = 0; i < extractor.getTrackCount(); i++) {
-				MediaFormat format = extractor.getTrackFormat(i);
-				String type = format.getString(MediaFormat.KEY_MIME);
-				if (!type.startsWith("audio/")) continue;
-				// The first one is played
-				int encoding = type.equals(MediaFormat.MIMETYPE_AUDIO_AAC) ? AudioFormat.ENCODING_AAC_LC
-					: type.equals(MediaFormat.MIMETYPE_AUDIO_MPEG) ? AudioFormat.ENCODING_MP3
-					: type.equals(MediaFormat.MIMETYPE_AUDIO_OPUS) ? AudioFormat.ENCODING_OPUS : AudioFormat.ENCODING_DEFAULT;
-				int channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-				return channels <= 2 && format.getLong(MediaFormat.KEY_DURATION) >= OFFLOAD_MIN
-					&& AudioManager.isOffloadedPlaybackSupported(new AudioFormat.Builder()
-						.setEncoding(encoding)
-						.setSampleRate(format.getInteger(MediaFormat.KEY_SAMPLE_RATE))
-						.setChannelMask(channels == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO)
-						.build(), Player.MUSIC);
-			}
+			MediaFormat format = MediaFiles.selectSound(context, extractor, path);
+			if (format == null || format.getLong(MediaFormat.KEY_DURATION) < OFFLOAD_MIN) return false;
+			int encoding = switch (format.getString(MediaFormat.KEY_MIME)) {
+				case MediaFormat.MIMETYPE_AUDIO_AAC -> AudioFormat.ENCODING_AAC_LC;
+				case MediaFormat.MIMETYPE_AUDIO_MPEG -> AudioFormat.ENCODING_MP3;
+				case MediaFormat.MIMETYPE_AUDIO_OPUS -> AudioFormat.ENCODING_OPUS;
+				default -> 0;
+			};
+			return Player.isOffloadable(encoding, format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
 		} catch (IOException | RuntimeException e) {
 			// Not readable, or something is missing
 		} finally {

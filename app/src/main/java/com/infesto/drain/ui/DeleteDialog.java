@@ -32,7 +32,7 @@ public final class DeleteDialog {
 	/** The supplier runs on the IO thread. */
 	public static void show(Activity activity, Supplier<List<String>> paths) {
 		if (!ListScreen.canAccessAll(activity, "Deleting needs access to all files")) return;
-		Player.IO.execute(() -> {
+		Ui.<Runnable>inBackground(activity, () -> {
 			List<File> chosen = new ArrayList<>();
 			Set<File> subtitles = new TreeSet<>();
 			for (String path : paths.get()) {
@@ -41,10 +41,10 @@ public final class DeleteDialog {
 				if (MediaFiles.isVideo(path)) subtitles.addAll(Subtitles.files(path));
 			}
 			String names = names(chosen);
-			activity.runOnUiThread(() -> {
-				if (!chosen.isEmpty() && !activity.isFinishing() && !activity.isDestroyed()) ask(activity, chosen, names, new ArrayList<>(subtitles));
-			});
-		});
+			return () -> {
+				if (!chosen.isEmpty()) ask(activity, chosen, names, new ArrayList<>(subtitles));
+			};
+		}, Runnable::run);
 	}
 
 	private static void ask(Activity activity, List<File> chosen, String names, List<File> subtitles) {

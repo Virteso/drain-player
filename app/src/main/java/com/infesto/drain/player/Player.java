@@ -9,11 +9,11 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.MediaDataSource;
 import android.media.MediaPlayer;
 import android.media.PlaybackParams;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.SurfaceHolder;
@@ -58,7 +58,7 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 	static final int REPEAT_ALL = 1;
 	static final int REPEAT_ONE = 2;
 
-	public static final AudioAttributes MUSIC = new AudioAttributes.Builder()
+	private static final AudioAttributes MUSIC = new AudioAttributes.Builder()
 		.setUsage(AudioAttributes.USAGE_MEDIA)
 		.setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
 		.build();
@@ -88,6 +88,15 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 
 	@SuppressLint("StaticFieldLeak") // the application context
 	private static Player instance;
+
+	/** Whether the audio DSP can decode a format (an AudioFormat.ENCODING, or 0 if there's none for it) on the current output. */
+	public static boolean isOffloadable(int encoding, int rate, int channels) {
+		return encoding > AudioFormat.ENCODING_DEFAULT && channels <= 2 && AudioManager.isOffloadedPlaybackSupported(new AudioFormat.Builder()
+			.setEncoding(encoding)
+			.setSampleRate(rate)
+			.setChannelMask(channels == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO)
+			.build(), MUSIC);
+	}
 
 	public static Player get(Context context) {
 		if (instance == null) instance = new Player(context.getApplicationContext());
@@ -766,8 +775,7 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 			// Music in an mkv file needs help to be offloaded too
 			if (path.endsWith(".mka")) source = SplitSource.open(context, path, true);
 			if (source != null) player.setDataSource(source);
-			else if (MediaFiles.isFile(path)) player.setDataSource(path);
-			else player.setDataSource(context, Uri.parse(path));
+			else player.setDataSource(context, MediaFiles.uri(path));
 			player.prepareAsync();
 			return player;
 		} catch (IOException | RuntimeException e) {

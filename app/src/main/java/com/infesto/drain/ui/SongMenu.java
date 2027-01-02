@@ -63,7 +63,7 @@ public final class SongMenu {
 		Ui.inBackground(activity, () -> {
 			String type = null, bitrate = null;
 			try (MediaMetadataRetriever tags = new MediaMetadataRetriever()) {
-				tags.setDataSource(song.path);
+				tags.setDataSource(activity, MediaFiles.uri(song.path));
 				type = tags.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE);
 				bitrate = tags.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE);
 			} catch (Exception e) {

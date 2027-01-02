@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
-import android.net.Uri;
 
 /** What's shown about a file, from its tags. */
 public final class Track {
@@ -23,8 +22,7 @@ public final class Track {
 		int duration = 0;
 		Bitmap art = null;
 		try (MediaMetadataRetriever tags = new MediaMetadataRetriever()) {
-			if (MediaFiles.isFile(path)) tags.setDataSource(path);
-			else tags.setDataSource(context, Uri.parse(path));
+			tags.setDataSource(context, MediaFiles.uri(path));
 			title = tags.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
 			artist = tags.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
 			album = tags.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);

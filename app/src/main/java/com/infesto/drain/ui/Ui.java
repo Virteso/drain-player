@@ -10,11 +10,15 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.text.InputFilter;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -166,6 +170,35 @@ public final class Ui {
 			.setNegativeButton("Cancel", null)
 			.setPositiveButton(action, (dialog, which) -> onConfirm.run())
 			.show();
+	}
+
+	/** Asks for a text, given to onText. The type is one of InputType. */
+	public static void ask(Activity activity, String title, String hint, String current, int type, int maxLength, Consumer<String> onText) {
+		EditText input = new EditText(activity);
+		input.setSingleLine();
+		input.setInputType(type);
+		input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(maxLength)});
+		input.setHint(hint);
+		input.setText(current);
+		input.selectAll();
+		FrameLayout frame = new FrameLayout(activity);
+		pad(frame, 20, 8);
+		frame.addView(input);
+		AlertDialog dialog = new AlertDialog.Builder(activity)
+			.setTitle(title)
+			.setView(frame)
+			.setNegativeButton("Cancel", null)
+			.setPositiveButton("OK", (d, which) -> onText.accept(input.getText().toString()))
+			.create();
+		dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+		dialog.show();
+		input.requestFocus();
+	}
+
+	/** Shows what a play button does now. */
+	public static void playButton(ImageButton button, boolean playing) {
+		button.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+		button.setContentDescription(playing ? "Pause" : "Play");
 	}
 
 	/** Runs loading on the IO thread, then showing with its result on the main thread, unless the screen is gone. */
