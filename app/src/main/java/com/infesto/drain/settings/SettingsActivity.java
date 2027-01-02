@@ -35,6 +35,7 @@ public final class SettingsActivity extends Activity {
 		column.addView(toggle("Tapping a song or video clears the queue", "When off, it is added to the queue and played right away", Prefs.TAP_CLEARS, null));
 		column.addView(toggle("Resume position", "Continue the last track where it stopped", Prefs.RESUME, null));
 		column.addView(toggle("Video history", "Continue videos where they were stopped, and list them in the library", Prefs.HISTORY, null));
+		column.addView(toggle("Save power on video sound", "Play it separately on the audio DSP, if that can decode it. Turn off if sound and picture don't match", Prefs.SPLIT, null));
 		column.addView(tapSeek());
 		column.addView(subtitleStyle());
 		column.addView(toggle("Black background", "Saves power on OLED screens", Prefs.BLACK, () -> Ui.applyBackground(this)));

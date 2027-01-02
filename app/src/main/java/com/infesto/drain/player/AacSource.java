@@ -22,14 +22,14 @@ import java.nio.charset.StandardCharsets;
  * the others.
  */
 final class AacSource extends MediaDataSource {
-	/** Frames in a part: about 5 s. */
-	private static final int FRAMES = 256;
+	/** The fewest frames in a part: about 0.2 s, as seeking goes to the start of a part. */
+	private static final int MIN_FRAMES = 8;
+	/** The most parts an mp4 file can have. */
+	private static final int MAX_PARTS = 0xFFFF;
 	/** Samples in a frame. */
 	private static final int SAMPLES = 1024;
 	/** The most bytes in a frame, for each channel. */
 	private static final int FRAME_SIZE = 768;
-	/** Bytes before the frames of a part. */
-	private static final int PART_HEADER = 92 + 4 * FRAMES + 8;
 	private static final int[] RATES = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
 	/** Of a picture; needed for sound too. */
 	private static final byte[] MATRIX = ints(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000);
@@ -37,6 +37,10 @@ final class AacSource extends MediaDataSource {
 	private final MediaExtractor extractor;
 	/** Samples per second, before those that HE-AAC adds. */
 	private final int rate;
+	/** Frames in a part. */
+	private final int partFrames;
+	/** Bytes before the frames of a part. */
+	private final int partHeader;
 	private final int partSize;
 	private final int parts;
 	private final byte[] header;
@@ -58,8 +62,10 @@ final class AacSource extends MediaDataSource {
 		rate = RATES[rateIndex];
 		int channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
 		long frames = Math.max(1, format.getLong(MediaFormat.KEY_DURATION) * rate / 1_000_000 / SAMPLES);
-		parts = (int) ((frames + FRAMES - 1) / FRAMES);
-		partSize = PART_HEADER + FRAMES * FRAME_SIZE * channels;
+		partFrames = (int) Math.max(MIN_FRAMES, (frames + MAX_PARTS - 1) / MAX_PARTS);
+		partHeader = 92 + 4 * partFrames + 8;
+		parts = (int) ((frames + partFrames - 1) / partFrames);
+		partSize = partHeader + partFrames * FRAME_SIZE * channels;
 		header = header(config, channels, frames);
 	}
 
@@ -113,7 +119,7 @@ final class AacSource extends MediaDataSource {
 	}
 
 	private void readPart(int index) {
-		long first = (long) index * FRAMES;
+		long first = (long) index * partFrames;
 		if (part == null) part = ByteBuffer.allocate(partSize);
 		if (partIndex < 0 || index != partIndex + 1) {
 			// Earlier, as it may not be exact
@@ -121,15 +127,15 @@ final class AacSource extends MediaDataSource {
 			frame = frameAt(extractor.getSampleTime());
 		}
 		partIndex = index;
-		int[] sizes = new int[FRAMES];
+		int[] sizes = new int[partFrames];
 		int count = 0;
-		int end = PART_HEADER;
+		int end = partHeader;
 		while (extractor.getSampleTime() >= 0) {
 			// Frames can be stored several at a time, and then all have the time of the first: so they're
 			// counted, unless some are missing
 			long now = frameAt(extractor.getSampleTime());
 			if (now > frame + 1) frame = now;
-			if (frame >= first + FRAMES) break;
+			if (frame >= first + partFrames) break;
 			if (frame >= first) {
 				int size = Math.max(0, extractor.readSampleData(part, end));
 				sizes[count++] = size;
@@ -145,7 +151,7 @@ final class AacSource extends MediaDataSource {
 				box("tfhd", ints(0x020000, 1)),
 				box("tfdt", ints(0x01000000, (int) (first * SAMPLES >> 32), (int) (first * SAMPLES))),
 				// With the position of the first frame, and the size of each
-				box("trun", ints(0x000201, count, PART_HEADER), ints(sizes))));
+				box("trun", ints(0x000201, count, partHeader), ints(sizes))));
 		part.position(0);
 		part.put(description).putInt(partSize - description.length).put(name("mdat"));
 	}
@@ -165,7 +171,7 @@ final class AacSource extends MediaDataSource {
 		int[] index = new int[3 * parts];
 		for (int i = 0; i < parts; i++) {
 			index[3 * i] = partSize;
-			index[3 * i + 1] = (int) Math.min(FRAMES, frames - (long) i * FRAMES) * SAMPLES;
+			index[3 * i + 1] = (int) Math.min(partFrames, frames - (long) i * partFrames) * SAMPLES;
 			// Can be started from
 			index[3 * i + 2] = 0x90000000;
 		}

@@ -12,6 +12,7 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaDataSource;
 import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -46,8 +47,9 @@ import java.util.function.Supplier;
  * the system holds one itself whenever it needs the CPU to play.
  *
  * Videos are in the same queue. MediaPlayer prefers the hardware codec for them too, and its frames go
- * straight to the surface of the player's screen. In the background only their sound plays, from a player
- * that doesn't know about the pictures (see AudioOnly), so that it can be offloaded like music.
+ * straight to the surface of the player's screen. If the sound can be offloaded, it has its own player that
+ * doesn't know about the pictures (see SplitSource), and the pictures follow it. In the background only the
+ * sound plays.
  */
 public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnCompletionListener,
 	MediaPlayer.OnErrorListener, MediaPlayer.OnInfoListener, MediaPlayer.OnVideoSizeChangedListener, AudioManager.OnAudioFocusChangeListener {
@@ -68,7 +70,21 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 	private static final int RESTART_AFTER = 3000;
 
 	/** The screen for a video normally appears well within this (ms). */
-	private static final int SCREEN_TIMEOUT = 2000;
+	private static final int SCREEN_TIMEOUT = 1500;
+
+	// For keeping the pictures with the sound (ms): how often to check, and how far they may be ahead or behind
+	private static final int SYNC_INTERVAL = 1000;
+	private static final int MAX_AHEAD = 15;
+	private static final int MAX_BEHIND = 50;
+	/** The position of the sound isn't exact until it's really heard, which is this long (ms) after where it started. */
+	private static final int HEARD_AFTER = 120;
+	/** The position of the pictures isn't right until they've played for a moment (ms). */
+	private static final int SETTLE_TIME = 200;
+	/** Seeking this far ahead (ms) is faster by playing on at MAX_SPEED. */
+	private static final int SKIP_AHEAD = 5000;
+	private static final int MAX_SPEED = 16;
+	/** How late the end of the sound may be reported (ms). */
+	private static final int END_TIMEOUT = 1000;
 
 	@SuppressLint("StaticFieldLeak") // the application context
 	private static Player instance;
@@ -100,6 +116,18 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 
 	/** Null until something is first played. */
 	private MediaPlayer current;
+	/** Plays the sound of the current video, if current only has the pictures. */
+	private MediaPlayer sound;
+	/** Whether one of these two is prepared. */
+	private boolean halfPrepared;
+	/** The one of these two that ended before the other. */
+	private MediaPlayer ended;
+	/** Where the separate sound was started, or -1 once it's heard. */
+	private int soundStart = -1;
+	/** Of the separate pictures. */
+	private float speed = 1;
+	/** A video that couldn't be split. */
+	private String unsplittable;
 	private boolean prepared;
 	/** Where videos are shown; null while there's no screen for them. */
 	private SurfaceHolder display;
@@ -124,6 +152,9 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 	private int openCount;
 
 	private final Runnable stopUnseen = this::stopUnseen;
+	private final Runnable openUnseen = () -> prepareCurrent(false);
+	private final Runnable sync = this::sync;
+	private final Runnable endSound = () -> onCompletion(sound);
 
 	/** Headphones unplugged or disconnected. */
 	private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
@@ -217,7 +248,9 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 	}
 
 	public int position() {
-		return prepared ? current.getCurrentPosition() : startAt;
+		if (!prepared) return startAt;
+		// Separate pictures may still be on their way
+		return (sound != null && ended != sound ? sound : current).getCurrentPosition();
 	}
 
 	int duration() {
@@ -437,22 +470,86 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		playing = true;
 		resumeOnFocus = false;
 		context.registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
-		if (current != null && !soundOnly && wantsSoundOnly()) reopen();
-		else if (current == null) prepareCurrent();
+		if (current != null && !soundOnly && isVideo() && display == null) reopen();
+		else if (current == null) prepareCurrent(true);
 		else if (prepared) start();
 		if (!PlaybackService.foreground) context.startForegroundService(new Intent(context, PlaybackService.class));
 		changed();
 	}
 
 	private void start() {
-		current.start();
-		main.removeCallbacks(stopUnseen);
-		if (isVideo() && display == null) main.postDelayed(stopUnseen, SCREEN_TIMEOUT);
+		if (sound == null) {
+			current.start();
+			if (isVideo() && display == null) main.post(stopUnseen);
+		} else {
+			if (ended != sound) sound.start();
+			soundStart = sound.getCurrentPosition();
+			sync();
+		}
+	}
+
+	/**
+	 * Keeps the separate pictures in step with the sound, where changes would be heard. They stop if they're
+	 * ahead, and are played faster if they're behind: that takes less time than seeking to an exact frame,
+	 * for which everything since the last full frame has to be decoded too.
+	 */
+	private void sync() {
+		main.removeCallbacks(sync);
+		main.removeCallbacks(endSound);
+		if (sound == null || !prepared || !playing) return;
+		if (ended == current) {
+			// The DSP doesn't tell when it's started after the end of a sound that's shorter than the pictures
+			main.postDelayed(endSound, Math.max(0, sound.getDuration() - sound.getCurrentPosition()) + END_TIMEOUT);
+			return;
+		}
+		if (ended == sound || display == null) {
+			setSpeed(1);
+			return;
+		}
+		int target = sound.getCurrentPosition();
+		if (soundStart >= 0) {
+			if (target > soundStart + HEARD_AFTER) soundStart = -1;
+			else target = soundStart;
+		}
+		int ahead = current.getCurrentPosition() - target;
+		int delay;
+		if (soundStart >= 0 && ahead == 0) {
+			// It's only where they were told to go, until they show a frame
+			setSpeed(1);
+			delay = MAX_BEHIND;
+		} else if (ahead < -MAX_BEHIND) {
+			float wanted = Math.max(2, Math.min(1 - ahead / (float) SETTLE_TIME, MAX_SPEED));
+			setSpeed(wanted);
+			// Less, as changing the speed makes them jump a little ahead
+			delay = (int) (-ahead / (wanted - 1) * 0.7f);
+		} else if (ahead > MAX_AHEAD || soundStart >= 0) {
+			holdPictures();
+			delay = soundStart >= 0 ? MAX_BEHIND : ahead;
+		} else {
+			// Starting isn't exact, so check again soon
+			delay = current.isPlaying() && speed == 1 ? SYNC_INTERVAL : SETTLE_TIME;
+			setSpeed(1);
+		}
+		main.postDelayed(sync, Math.max(MAX_AHEAD, Math.min(delay, SYNC_INTERVAL)));
+	}
+
+	/** Plays the pictures at this speed. */
+	private void setSpeed(float wanted) {
+		if (wanted != speed) current.setPlaybackParams(new PlaybackParams().setSpeed(wanted));
+		speed = wanted;
+		if (!current.isPlaying()) current.start();
+	}
+
+	private void holdPictures() {
+		if (!current.isPlaying()) return;
+		// Can't be changed without starting them
+		setSpeed(1);
+		current.pause();
 	}
 
 	/** Without its screen, a video that has no sound either would hang instead of playing. */
 	private void stopUnseen() {
-		if (!playing || !prepared || display != null || !isVideo()) return;
+		if (!playing || !prepared || display != null || !isVideo() || sound != null) return;
 		for (MediaPlayer.TrackInfo info : current.getTrackInfo()) {
 			if (info.getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) return;
 		}
@@ -471,7 +568,10 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		if (playing) context.unregisterReceiver(noisyReceiver);
 		playing = false;
 		resumeOnFocus = resume;
-		if (prepared && current.isPlaying()) current.pause();
+		main.removeCallbacks(openUnseen);
+		main.removeCallbacks(endSound);
+		if (prepared) holdPictures();
+		if (prepared && sound != null && sound.isPlaying()) sound.pause();
 		remember();
 		save();
 		changed();
@@ -488,15 +588,41 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 	}
 
 	private void seekCurrent(int position) {
-		// By default videos go back to their last full frame, which can be many seconds earlier
-		if (isVideo()) current.seekTo(position, MediaPlayer.SEEK_CLOSEST);
-		else current.seekTo(position);
+		if (sound != null) {
+			int skipped = ended == null && display != null ? position - current.getCurrentPosition() : -1;
+			ended = null;
+			sound.seekTo(position, MediaPlayer.SEEK_CLOSEST);
+			if (playing) {
+				sound.start();
+				soundStart = position;
+				if (skipped >= 0 && skipped <= SKIP_AHEAD) {
+					sync();
+					return;
+				}
+				setSpeed(1);
+				current.seekTo(position, MediaPlayer.SEEK_PREVIOUS_SYNC);
+				main.removeCallbacks(sync);
+				main.postDelayed(sync, SETTLE_TIME);
+				return;
+			}
+		}
+		if (isVideo()) {
+			// The last full frame is there right away, the exact one can take seconds
+			if (!playing) current.seekTo(position, MediaPlayer.SEEK_PREVIOUS_SYNC);
+			current.seekTo(position, MediaPlayer.SEEK_CLOSEST);
+		} else {
+			current.seekTo(position);
+		}
 	}
 
 	/** Shows videos here from now on. */
 	void setDisplay(SurfaceHolder holder) {
 		display = holder;
-		if (current == null) return;
+		if (current == null) {
+			// It was waiting for this
+			if (holder != null && playing && isVideo()) prepareCurrent(false);
+			return;
+		}
 		if (soundOnly && holder != null) {
 			reopen();
 			return;
@@ -507,9 +633,7 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		if (holder != null && prepared) seekCurrent(position);
 	}
 
-	/** Whether the current file is a video that's played in the background. While the app is visible, the video's screen may be about to appear. */
-	private boolean wantsSoundOnly() {
-		if (!isVideo() || display != null) return false;
+	private static boolean inBackground() {
 		ActivityManager.RunningAppProcessInfo app = new ActivityManager.RunningAppProcessInfo();
 		ActivityManager.getMyMemoryState(app);
 		return app.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
@@ -519,7 +643,7 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 	private void reopen() {
 		startAt = position();
 		releasePlayers();
-		prepareCurrent();
+		prepareCurrent(true);
 		changed();
 	}
 
@@ -542,7 +666,7 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 
 	/** Stores how far the current file was played, if it's a video. */
 	private void remember() {
-		if (prepared && isVideo()) History.save(context, path(), current.getCurrentPosition(), current.getDuration());
+		if (prepared && isVideo()) History.save(context, path(), position(), duration());
 	}
 
 	/** Before another track becomes the current one. */
@@ -557,7 +681,7 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		leaveCurrent();
 		index = newIndex;
 		startAt = position == 0 && isVideo() ? History.position(context, path()) : position;
-		if (playing) prepareCurrent();
+		if (playing) prepareCurrent(true);
 		onTrackChanged();
 	}
 
@@ -586,14 +710,21 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		prepared = false;
 		hasPicture = false;
 		soundOnly = false;
+		halfPrepared = false;
+		ended = null;
+		speed = 1;
+		main.removeCallbacks(openUnseen);
+		main.removeCallbacks(endSound);
 		if (current != null) current.release();
+		if (sound != null) sound.release();
 		if (next != null) next.release();
 		current = null;
+		sound = null;
 		next = null;
 	}
 
-	/** A player preparing the given track, or null if its file can't be opened. */
-	private MediaPlayer create(String path, boolean withoutPictures) {
+	/** A player preparing the given track, or only the part of it in source. Returns null if it can't be opened. */
+	private MediaPlayer create(String path, MediaDataSource source) {
 		MediaPlayer player = new MediaPlayer();
 		player.setAudioAttributes(MUSIC);
 		player.setOnPreparedListener(this);
@@ -609,8 +740,8 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		player.setOnVideoSizeChangedListener(this);
 		try {
 			// Music in an mkv file needs help to be offloaded too
-			MediaDataSource sound = withoutPictures || path.endsWith(".mka") ? AudioOnly.open(context, path) : null;
-			if (sound != null) player.setDataSource(sound);
+			if (path.endsWith(".mka")) source = SplitSource.open(context, path, true);
+			if (source != null) player.setDataSource(source);
 			else if (MediaFiles.isFile(path)) player.setDataSource(path);
 			else player.setDataSource(context, Uri.parse(path));
 			player.prepareAsync();
@@ -621,9 +752,17 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		}
 	}
 
-	private void prepareCurrent() {
-		soundOnly = wantsSoundOnly();
-		current = create(path(), soundOnly);
+	/** Opens the current file. While the app is visible, a video's screen may be about to appear; wait says to wait for it. */
+	private void prepareCurrent(boolean wait) {
+		main.removeCallbacks(openUnseen);
+		soundOnly = isVideo() && display == null;
+		if (soundOnly && wait && !inBackground()) {
+			soundOnly = false;
+			main.postDelayed(openUnseen, SCREEN_TIMEOUT);
+			return;
+		}
+		if (isVideo() && !soundOnly) split();
+		if (current == null) current = create(path(), soundOnly ? SplitSource.open(context, path(), true) : null);
 		if (current != null && display != null) current.setDisplay(display);
 		// Posted, so a queue full of missing files doesn't recurse
 		if (current == null) {
@@ -632,6 +771,21 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 				if (playing && current == null && failed.equals(path())) skipFailed();
 			});
 		}
+	}
+
+	/** Opens the sound and the pictures of the current video separately, if that saves power. */
+	private void split() {
+		String path = path();
+		if (path.equals(unsplittable) || !Prefs.isOn(context, Prefs.SPLIT) || !SplitSource.isOffloadable(context, path)) return;
+		MediaDataSource soundSource = SplitSource.open(context, path, true);
+		MediaDataSource pictures = SplitSource.open(context, path, false);
+		if (soundSource != null && pictures != null) {
+			sound = create(path, soundSource);
+			current = create(path, pictures);
+			if (sound != null && current != null) return;
+			releasePlayers();
+		}
+		unsplittable = path;
 	}
 
 	/** Prepares the following track, replacing the one prepared before. */
@@ -645,12 +799,16 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		nextPrepared = false;
 		int following = following();
 		// Not for videos: two at once can't have the surface, and hardware decoders are few
-		if (following >= 0 && !isVideo() && !MediaFiles.isVideo(queue.get(following))) next = create(queue.get(following), false);
+		if (following >= 0 && !isVideo() && !MediaFiles.isVideo(queue.get(following))) next = create(queue.get(following), null);
 	}
 
 	@Override
 	public void onPrepared(MediaPlayer player) {
-		if (player == current) {
+		if (player == current || player == sound) {
+			if (sound != null && !halfPrepared) {
+				halfPrepared = true;
+				return;
+			}
 			prepared = true;
 			failures = 0;
 			if (startAt > 0) seekCurrent(startAt);
@@ -665,10 +823,16 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 
 	@Override
 	public void onCompletion(MediaPlayer player) {
-		if (player != current) return;
+		if (player != current && player != sound) return;
+		// Until the sound and the pictures both end
+		if (sound != null && ended == null) {
+			ended = player;
+			sync();
+			return;
+		}
 		if (prepared && isVideo()) {
 			// The player's own position isn't reliable anymore
-			History.save(context, path(), player.getDuration(), player.getDuration());
+			History.save(context, path(), duration(), duration());
 			prepared = false;
 		}
 		int following = following();
@@ -698,7 +862,13 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 
 	@Override
 	public boolean onError(MediaPlayer player, int what, int extra) {
-		if (player == current) {
+		if (sound != null && (player == current || player == sound)) {
+			// Again, but in one piece
+			unsplittable = path();
+			if (prepared) startAt = (player == sound ? current : sound).getCurrentPosition();
+			prepared = false;
+			reopen();
+		} else if (player == current) {
 			prepared = false; // its position is lost
 			skipFailed();
 		} else if (player == next) {

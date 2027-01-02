@@ -11,6 +11,7 @@ public final class Prefs {
 	public static final String BLACK = "black_background";
 	public static final String TAP_CLEARS = "tap_clears_queue";
 	public static final String HISTORY = "video_history";
+	public static final String SPLIT = "split_videos";
 	public static final String SUBTITLES = "subtitles";
 	/** How far double tapping a video seeks, in seconds. */
 	static final String TAP_SEEK = "double_tap_seek";
