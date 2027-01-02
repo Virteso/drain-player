@@ -132,6 +132,11 @@ public final class PlaybackService extends Service {
 	/** Shows the player's state in the session and notification. */
 	@SuppressLint("NotificationPermission") // media session notifications don't need it
 	private void update() {
+		if (player.isEmpty()) {
+			// The last file was deleted
+			stopSelf();
+			return;
+		}
 		updateSession();
 		if (player.isActive() && !foreground) {
 			enterForeground();

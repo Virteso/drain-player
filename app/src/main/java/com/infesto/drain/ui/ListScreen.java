@@ -429,11 +429,17 @@ public abstract class ListScreen extends Activity {
 		else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
 	}
 
-	/** Asks for the access to all files, without which Android leaves hidden ones out of folders. */
+	/** Without access to all files Android leaves hidden ones out of folders. */
 	public static void askForHidden(Activity activity) {
-		if (Prefs.isOn(activity, Prefs.HIDE) || Environment.isExternalStorageManager()) return;
-		Ui.toast(activity, "Hidden files need access to all files");
+		if (!Prefs.isOn(activity, Prefs.HIDE)) canAccessAll(activity, "Hidden files need access to all files");
+	}
+
+	/** Whether there's access to all files. If not, asks for it. */
+	static boolean canAccessAll(Activity activity, String reason) {
+		if (Environment.isExternalStorageManager()) return true;
+		Ui.toast(activity, reason);
 		activity.startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", activity.getPackageName(), null)));
+		return false;
 	}
 
 	private LinearLayout newRow() {

@@ -56,6 +56,7 @@ final class PlaylistsPage extends GroupsPage {
 		Map<String, Runnable> menu = new LinkedHashMap<>();
 		menu.put("Play", () -> screen.play(paths));
 		menu.putAll(SongMenu.of(screen, paths));
+		menu.remove(SongMenu.DELETE);
 		menu.put("Rename", () -> PlaylistDialogs.name(screen, "Rename playlist", name, renamed -> {
 			if (!renamed.equals(name) && PlaylistDialogs.isFree(screen, renamed)) {
 				// On the IO thread, after any change still being saved
@@ -81,6 +82,7 @@ final class PlaylistsPage extends GroupsPage {
 	@Override
 	void editSelectionMenu(Map<String, Runnable> menu, List<Integer> positions) {
 		List<String> names = names(positions);
+		menu.remove(SongMenu.DELETE);
 		menu.put("Delete", () -> PlaylistDialogs.delete(screen, names, this::load));
 	}
 

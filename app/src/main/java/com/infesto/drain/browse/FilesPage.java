@@ -9,12 +9,12 @@ import com.infesto.drain.media.Library;
 import com.infesto.drain.media.MediaFiles;
 import com.infesto.drain.media.Song;
 import com.infesto.drain.settings.Prefs;
+import com.infesto.drain.ui.DeleteDialog;
 import com.infesto.drain.ui.ListScreen;
 import com.infesto.drain.ui.SongMenu;
 import com.infesto.drain.ui.Ui;
 
 import java.io.File;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,8 +49,6 @@ final class FilesPage extends Page {
 	private final Map<File, String> storages = new LinkedHashMap<>();
 	/** The shown folder; null for the list of storages. */
 	private File folder;
-	/** Folders to go back to, the last visited first. The storage list is NO_FOLDER here. */
-	private final ArrayDeque<File> visited = new ArrayDeque<>();
 	private List<Entry> entries = new ArrayList<>();
 
 	FilesPage(LibraryActivity screen) {
@@ -109,7 +107,6 @@ final class FilesPage extends Page {
 			// The last browsed folder may be gone (deleted, card removed)
 			File first = storages.keySet().iterator().next();
 			if (found == null && !first.equals(shown)) {
-				visited.clear();
 				browse(first);
 				return;
 			}
@@ -171,7 +168,6 @@ final class FilesPage extends Page {
 	void onClick(int position) {
 		Entry entry = entries.get(position);
 		if (entry.song == null) {
-			visited.push(folder == null ? NO_FOLDER : folder);
 			browse(entry.file);
 		} else {
 			screen.play(entry.file.getPath());
@@ -181,7 +177,20 @@ final class FilesPage extends Page {
 	@Override
 	Map<String, Runnable> menu(int position) {
 		Entry entry = entries.get(position);
-		return entry.song != null ? SongMenu.of(screen, entry.song) : SongMenu.of(screen, paths(List.of(position)));
+		if (entry.song != null) return SongMenu.of(screen, entry.song);
+		Map<String, Runnable> menu = SongMenu.of(screen, paths(List.of(position)));
+		editSelectionMenu(menu, List.of(position));
+		return menu;
+	}
+
+	/** Deletes whole folders, not only what can be played in them. Storages can't be deleted. */
+	@Override
+	void editSelectionMenu(Map<String, Runnable> menu, List<Integer> positions) {
+		menu.remove(SongMenu.DELETE);
+		if (folder == null) return;
+		List<String> chosen = new ArrayList<>();
+		for (int position : positions) chosen.add(entries.get(position).file.getPath());
+		menu.put("Delete", () -> DeleteDialog.show(screen, () -> chosen));
 	}
 
 	@Override
@@ -199,14 +208,14 @@ final class FilesPage extends Page {
 		};
 	}
 
-	/** Back goes to the folder shown before, and closes the library from the first one. */
+	/** Back goes to the parent folder, and closes the library at the top. */
 	@Override
 	boolean canGoBack() {
-		return !visited.isEmpty();
+		return parent() != null;
 	}
 
 	@Override
 	void goBack() {
-		browse(visited.pop());
+		browse(parent());
 	}
 }

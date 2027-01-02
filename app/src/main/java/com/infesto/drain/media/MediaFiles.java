@@ -18,7 +18,22 @@ import java.util.Set;
 public final class MediaFiles {
 	private static final Set<String> EXTENSIONS = Set.of("mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "ogx", "opus", "wav", "mka", "amr");
 
+	/** How the names of files in Android's trash start. */
+	public static final String TRASH = ".trashed-";
+
 	private MediaFiles() {}
+
+	public static boolean isTrash(String name) {
+		return name.startsWith(TRASH);
+	}
+
+	/** Whether everything in a folder is in the trash, so it was deleted. */
+	private static boolean isTrashed(File folder) {
+		File[] children = folder.listFiles();
+		if (children == null || children.length == 0) return false;
+		for (File child : children) if (!isTrash(child.getName()) && !(child.isDirectory() && isTrashed(child))) return false;
+		return true;
+	}
 
 	private static String extension(String path) {
 		return path.substring(path.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
@@ -78,7 +93,7 @@ public final class MediaFiles {
 			// By name first: asking the disk about every file is slow in big folders
 			if (isPlayable(child.getName())) {
 				files.add(child);
-			} else if (child.isDirectory()) {
+			} else if (child.isDirectory() && (withHidden || !isTrashed(child))) {
 				folders.add(child);
 			}
 		}

@@ -8,6 +8,7 @@ import android.text.format.Formatter;
 
 import com.infesto.drain.browse.SongsActivity;
 import com.infesto.drain.media.Group;
+import com.infesto.drain.media.MediaFiles;
 import com.infesto.drain.media.Song;
 import com.infesto.drain.player.Player;
 import com.infesto.drain.playlists.PlaylistDialogs;
@@ -22,6 +23,7 @@ import java.util.function.Supplier;
 public final class SongMenu {
 	public static final String PLAY_NEXT = "Play next";
 	public static final String ADD_TO_QUEUE = "Add to queue";
+	public static final String DELETE = "Delete files";
 
 	private SongMenu() {}
 
@@ -32,17 +34,20 @@ public final class SongMenu {
 		menu.put(PLAY_NEXT, () -> player.enqueue(paths, true));
 		menu.put(ADD_TO_QUEUE, () -> player.enqueue(paths, false));
 		menu.put("Playlists", () -> PlaylistDialogs.add(activity, paths));
+		menu.put(DELETE, () -> DeleteDialog.show(activity, paths));
 		return menu;
 	}
 
 	public static Map<String, Runnable> of(Activity activity, Song song) {
 		Map<String, Runnable> menu = of(activity, () -> List.of(song.path));
+		Runnable delete = menu.remove(DELETE);
 		// Not for files the library doesn't know
 		if (song.isKnown()) {
 			menu.put("Go to artist", () -> SongsActivity.open(activity, Group.ARTIST, song));
 			if (!song.album.isEmpty()) menu.put("Go to album", () -> SongsActivity.open(activity, Group.ALBUM, song));
 		}
 		menu.put("Info", () -> info(activity, song));
+		if (MediaFiles.isFile(song.path)) menu.put("Delete file", delete);
 		return menu;
 	}
 

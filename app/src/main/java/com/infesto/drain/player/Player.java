@@ -387,6 +387,30 @@ public final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer
 		saveQueue();
 	}
 
+	/** Takes deleted files out of the queue. If the current one is among them, the next that's left follows. */
+	public void forget(Set<String> paths) {
+		if (queue.isEmpty()) return;
+		if (!paths.contains(path())) {
+			remove(paths);
+			return;
+		}
+		List<String> following = new ArrayList<>(queue.subList(index, queue.size()));
+		following.removeAll(paths);
+		if (following.isEmpty()) pause();
+		leaveCurrent();
+		files.removeAll(paths);
+		if (queue != files) queue.removeAll(paths);
+		queueVersion++;
+		saveQueue();
+		if (queue.isEmpty()) {
+			startAt = 0;
+			track = null;
+			changed();
+		} else {
+			load(following.isEmpty() ? 0 : queue.indexOf(following.get(0)), 0);
+		}
+	}
+
 	private void onQueueEdited(String current) {
 		index = queue.indexOf(current);
 		queueVersion++;

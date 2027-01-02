@@ -25,7 +25,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** One choice of subtitles for a video: a file (srt, vtt, ass, ssa), or a track in the video. Reads the disk: not for the main thread. */
-abstract class Subtitles {
+public abstract class Subtitles {
 
 	/** A text shown for a while, from start until just before end (ms). */
 	static final class Cue {
@@ -64,20 +64,27 @@ abstract class Subtitles {
 
 	// --- Finding them ---
 
-	/** The subtitles of a video: files next to it with the same name first, then its own tracks. */
+	/** The files next to a video named like Movie.srt, Movie.en.srt or Movie-en.srt. */
+	public static List<File> files(String video) {
+		List<File> found = new ArrayList<>();
+		File[] files = new File(video).getParentFile().listFiles((folder, name) -> name.matches("(?i).*\\.(srt|vtt|ass|ssa)"));
+		if (files == null) return found;
+		for (File file : files) if (isSuffix(suffix(file, video))) found.add(file);
+		found.sort(null);
+		return found;
+	}
+
+	/** What follows the video's name in that of a file, or "-" if it doesn't start with it. */
+	private static String suffix(File file, String video) {
+		String name = MediaFiles.title(file.getPath()), title = MediaFiles.title(video);
+		return name.startsWith(title) ? name.substring(title.length()) : "-";
+	}
+
+	/** The subtitles of a video: files next to it first, then its own tracks. */
 	static List<Subtitles> of(Context context, String video) {
 		List<Subtitles> found = new ArrayList<>();
 		if (MediaFiles.isFile(video)) {
-			String start = MediaFiles.title(video) + ".";
-			File[] files = new File(video).getParentFile().listFiles((folder, name) -> name.startsWith(start) && name.matches("(?i).*\\.(srt|vtt|ass|ssa)"));
-			if (files != null) {
-				for (File file : files) {
-					// Like "en" in Movie.en.srt
-					String rest = MediaFiles.title(file.getPath()).substring(start.length() - 1);
-					found.add(file(Uri.fromFile(file), file.getName(), rest.substring(rest.lastIndexOf('.') + 1)));
-				}
-			}
-			found.sort(Comparator.comparing(file -> file.label));
+			for (File file : files(video)) found.add(file(Uri.fromFile(file), file.getName(), language(suffix(file, video))));
 		}
 		try (ParcelFileDescriptor file = MediaFiles.open(context, video)) {
 			if (!Matroska.addTracks(file, video, found)) addTracks(file, video, found);
@@ -85,6 +92,24 @@ abstract class Subtitles {
 			// Not readable: without its tracks
 		}
 		return found;
+	}
+
+	/** Whether this can follow the video's name: anything after a dot, but after a dash only a language, as Movie-2 is another video. */
+	private static boolean isSuffix(String rest) {
+		return rest.isEmpty() || rest.startsWith(".") || rest.matches("-[A-Za-z]{2,3}([.-].*)?")
+			|| rest.startsWith("-") && !language(rest.split("[.-]", 3)[1]).isEmpty();
+	}
+
+	/** The code of the first language in a part of a file name, like .en.forced, -eng or -English; empty if there's none. */
+	private static String language(String name) {
+		for (String part : name.split("[.-]")) {
+			if (part.isEmpty()) continue;
+			for (String code : Locale.getISOLanguages()) {
+				if (part.equalsIgnoreCase(code) || part.equalsIgnoreCase(iso(code))
+					|| part.equalsIgnoreCase(Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH))) return code;
+			}
+		}
+		return "";
 	}
 
 	/** The one to show by itself: in the wanted language if there is, and rather a file than a track. */
