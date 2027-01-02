@@ -1,0 +1,98 @@
+package com.infesto.drain.media;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
+import android.webkit.MimeTypeMap;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** Finds folders, audio and video files. Reads the disk: not for the main thread. */
+public final class MediaFiles {
+	private static final Set<String> EXTENSIONS = Set.of("mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "ogx", "opus", "wav", "mka", "amr");
+
+	private MediaFiles() {}
+
+	private static String extension(String path) {
+		return path.substring(path.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+	}
+
+	/** Whether it's the path of a file, and not the address of a video that another app only lent (see find). */
+	public static boolean isFile(String path) {
+		return path.startsWith("/");
+	}
+
+	/** The path of a video opened from another app, or its address if it's not in the library. */
+	public static String find(Context context, Uri uri) {
+		if ("file".equals(uri.getScheme())) return uri.getPath();
+		try (Cursor cursor = context.getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+			if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0) && cursor.getLong(1) > 0) {
+				String path = new Library(context).find(-1, cursor.getLong(1), cursor.getString(0)).path;
+				if (isFile(path)) return path;
+			}
+		} catch (RuntimeException e) {
+			// Not every app answers this
+		}
+		return uri.toString();
+	}
+
+	/** Opens a file or an address for reading. */
+	public static ParcelFileDescriptor open(Context context, String path) throws IOException {
+		return isFile(path) ? ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY)
+			: context.getContentResolver().openFileDescriptor(Uri.parse(path), "r");
+	}
+
+	/** Goes by the extension, as the system's media library does. Doesn't read the disk. */
+	public static boolean isVideo(String path) {
+		if (path.startsWith("content:")) return true;
+		String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension(path));
+		return type != null && type.startsWith("video/");
+	}
+
+	private static boolean isPlayable(String name) {
+		return EXTENSIONS.contains(extension(name)) || isVideo(name);
+	}
+
+	/** File name without the folder and extension. */
+	public static String title(String path) {
+		if (path.startsWith("content:")) return "Video";
+		String name = path.substring(path.lastIndexOf('/') + 1);
+		int dot = name.lastIndexOf('.');
+		return dot > 0 ? name.substring(0, dot) : name;
+	}
+
+	/** Adds the visible subfolders and playable files of folder, each sorted by name. */
+	public static void list(File folder, List<File> folders, List<File> files) {
+		File[] children = folder.listFiles();
+		if (children == null) return;
+		Arrays.sort(children, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+		for (File child : children) {
+			if (child.getName().startsWith(".")) continue;
+			// By name first: asking the disk about every file is slow in big folders
+			if (isPlayable(child.getName())) {
+				files.add(child);
+			} else if (child.isDirectory()) {
+				folders.add(child);
+			}
+		}
+	}
+
+	/** Paths of the playable files in folder, with those of its subfolders after them. */
+	public static List<String> paths(File folder) {
+		List<File> folders = new ArrayList<>();
+		List<File> files = new ArrayList<>();
+		list(folder, folders, files);
+		List<String> paths = new ArrayList<>();
+		for (File file : files) paths.add(file.getPath());
+		for (File child : folders) paths.addAll(paths(child));
+		return paths;
+	}
+}
