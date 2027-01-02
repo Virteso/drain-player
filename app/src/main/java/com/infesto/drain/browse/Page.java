@@ -48,6 +48,11 @@ abstract class Page {
 		return true;
 	}
 
+	/** Whether the screen's button to show hidden files applies. */
+	boolean canHide() {
+		return false;
+	}
+
 	boolean hasAction() {
 		return true;
 	}

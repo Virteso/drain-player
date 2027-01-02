@@ -13,6 +13,7 @@ public final class Prefs {
 	public static final String HISTORY = "video_history";
 	public static final String SPLIT = "split_videos";
 	public static final String SUBTITLES = "subtitles";
+	public static final String HIDE = "hide_hidden_files";
 	/** How far double tapping a video seeks, in seconds. */
 	static final String TAP_SEEK = "double_tap_seek";
 

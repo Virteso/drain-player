@@ -47,7 +47,6 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 	/** How long the controls stay over a playing video (ms). */
 	private static final int CONTROLS_TIME = 3000;
 	/** How long it's shown how far a double tap seeked (ms). */
-	private static final int SEEK_INFO_TIME = 800;
 
 	private Player player;
 	/** Whether the layout is the one for videos. The fields up to swipeTarget are only for those. */
@@ -332,11 +331,11 @@ public final class PlayerActivity extends Activity implements SeekBar.OnSeekBarC
 	}
 
 	@Override
-	public void onDoubleTap(boolean forward) {
+	public void onMultiTap(boolean forward, int total) {
 		int seconds = Prefs.tapSeek(this);
 		player.seek(moved(player.position(), forward ? seconds * 1000L : seconds * -1000L));
-		showSeekInfo((forward ? "+" : "−") + seconds + " s");
-		seekInfo.postDelayed(hideSeekInfo, SEEK_INFO_TIME);
+		showSeekInfo((total > 0 ? "+" : total < 0 ? "−" : "") + seconds * Math.abs(total) + " s");
+		seekInfo.postDelayed(hideSeekInfo, VideoGestures.TAP_TIME);
 	}
 
 	@Override

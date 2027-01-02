@@ -5,11 +5,12 @@ import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** The touches on a video: a tap, a double tap on its left or right half, and swiping sideways to seek. */
+/** The touches on a video: a tap, a double tap on its left or right half, which more taps can follow, and swiping sideways to seek. */
 public final class VideoGestures extends GestureDetector.SimpleOnGestureListener implements View.OnTouchListener {
 
 	public interface Listener {
-		void onDoubleTap(boolean forward);
+		/** A double tap, or one more tap after it: a step to its side. The total is that of all steps, negative if backward. */
+		void onMultiTap(boolean forward, int total);
 
 		/** How far the current swipe seeks by now (ms). */
 		void onSwipe(long offset);
@@ -24,10 +25,16 @@ public final class VideoGestures extends GestureDetector.SimpleOnGestureListener
 	/** A finger that hasn't moved for this long (ms) has stopped. */
 	private static final int STOPPED_AFTER = 150;
 
+	/** A tap this soon (ms) after a double tap goes on with it. */
+	public static final int TAP_TIME = 800;
+
 	private final View view;
 	private final Listener listener;
 	private final GestureDetector detector;
 	private final float density;
+
+	private long lastTap = -TAP_TIME;
+	private int steps;
 
 	private boolean swiping;
 	private float lastX;
@@ -60,13 +67,31 @@ public final class VideoGestures extends GestureDetector.SimpleOnGestureListener
 
 	@Override
 	public boolean onSingleTapConfirmed(MotionEvent event) {
-		return view.performClick();
+		return follows(event) || view.performClick();
+	}
+
+	/** Whether the touch goes on with a double tap. */
+	private boolean follows(MotionEvent event) {
+		return event.getDownTime() - lastTap < TAP_TIME;
+	}
+
+	@Override
+	public boolean onSingleTapUp(MotionEvent event) {
+		if (follows(event)) multiTap(event);
+		return true;
 	}
 
 	@Override
 	public boolean onDoubleTap(MotionEvent event) {
-		listener.onDoubleTap(event.getX() > view.getWidth() / 2f);
+		multiTap(event);
 		return true;
+	}
+
+	private void multiTap(MotionEvent event) {
+		boolean forward = event.getX() > view.getWidth() / 2f;
+		steps = (follows(event) ? steps : 0) + (forward ? 1 : -1);
+		lastTap = event.getEventTime();
+		listener.onMultiTap(forward, steps);
 	}
 
 	@Override

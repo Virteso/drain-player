@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 
 /**
  * Browses the folders, audio and video files on the device. The play button plays everything in
- * the folder and its subfolders.
+ * the folder as it's sorted, then its subfolders.
  */
 final class FilesPage extends Page {
 	private static final File NO_FOLDER = new File("");
@@ -80,6 +80,11 @@ final class FilesPage extends Page {
 	}
 
 	@Override
+	boolean canHide() {
+		return true;
+	}
+
+	@Override
 	boolean hasAction() {
 		return folder != null;
 	}
@@ -87,7 +92,7 @@ final class FilesPage extends Page {
 	@Override
 	void onAction() {
 		File shown = folder;
-		screen.play(() -> MediaFiles.paths(shown));
+		screen.play(() -> paths(shown, new Library(screen)));
 	}
 
 	/** Goes to a folder, or to the storage list for NO_FOLDER. */
@@ -129,7 +134,7 @@ final class FilesPage extends Page {
 		List<File> files = new ArrayList<>();
 		if (shown == null) folders.addAll(storages.keySet());
 		else if (!shown.isDirectory()) return null;
-		else MediaFiles.list(shown, folders, files);
+		else MediaFiles.list(shown, !Prefs.isOn(screen, Prefs.HIDE), folders, files);
 
 		List<Entry> found = new ArrayList<>();
 		for (File file : folders) found.add(new Entry(file, name(file), library.durationIn(file), null));
@@ -142,6 +147,20 @@ final class FilesPage extends Page {
 		sort(songs);
 		found.addAll(songs);
 		return found;
+	}
+
+	/** Paths of the files in a folder, with those of its subfolders after them, all in the order they're shown. */
+	private List<String> paths(File shown, Library library) {
+		List<String> paths = new ArrayList<>();
+		List<String> below = new ArrayList<>();
+		List<Entry> found = list(shown, library);
+		if (found == null) return paths;
+		for (Entry entry : found) {
+			if (entry.song != null) paths.add(entry.file.getPath());
+			else below.addAll(paths(entry.file, library));
+		}
+		paths.addAll(below);
+		return paths;
 	}
 
 	private void sort(List<Entry> list) {
@@ -170,10 +189,11 @@ final class FilesPage extends Page {
 		List<Entry> chosen = new ArrayList<>();
 		for (int position : positions) chosen.add(entries.get(position));
 		return () -> {
+			Library library = new Library(screen);
 			List<String> paths = new ArrayList<>();
 			for (Entry entry : chosen) {
 				if (entry.song != null) paths.add(entry.file.getPath());
-				else paths.addAll(MediaFiles.paths(entry.file));
+				else paths.addAll(paths(entry.file, library));
 			}
 			return paths;
 		};

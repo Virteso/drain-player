@@ -21,6 +21,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import com.infesto.drain.player.Player;
+import com.infesto.drain.ui.ListScreen;
 import com.infesto.drain.ui.Ui;
 
 /** The settings, and what this device's hardware decodes. */
@@ -37,6 +38,7 @@ public final class SettingsActivity extends Activity {
 		column.addView(toggle("Video history", "Continue videos where they were stopped, and list them in the library", Prefs.HISTORY, null));
 		column.addView(toggle("Save power on video sound", "Play it separately on the audio DSP, if that can decode it. Turn off if sound and picture don't match", Prefs.SPLIT, null));
 		column.addView(tapSeek());
+		column.addView(toggle("Hide hidden files", "Leave out files and folders whose name starts with a dot in the library's files", Prefs.HIDE, () -> ListScreen.askForHidden(this)));
 		column.addView(subtitleStyle());
 		column.addView(toggle("Black background", "Saves power on OLED screens", Prefs.BLACK, () -> Ui.applyBackground(this)));
 

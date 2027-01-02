@@ -34,6 +34,7 @@ public final class LibraryActivity extends ListScreen {
 	private final TextView[] tabs = new TextView[TABS.length];
 	private HorizontalScrollView tabScroll;
 	private int tab;
+	private ImageButton hidden;
 	private ImageButton action;
 	/** Null until loaded; loaded again whenever the screen appears. */
 	private Library library;
@@ -58,6 +59,11 @@ public final class LibraryActivity extends ListScreen {
 			prefs.edit().putInt(Prefs.SORT, sort.key).putBoolean(Prefs.SORT_REVERSED, sort.reversed).apply();
 			showPage();
 		});
+		hidden = Ui.button(this, R.drawable.ic_visible, "", 44, () -> {
+			prefs.edit().putBoolean(Prefs.HIDE, !Prefs.isOn(this, Prefs.HIDE)).apply();
+			showPage();
+			askForHidden(this);
+		});
 		action = Ui.button(this, R.drawable.ic_play, "", 48, () -> page().onAction());
 
 		LinearLayout bar = Ui.row(this);
@@ -79,7 +85,7 @@ public final class LibraryActivity extends ListScreen {
 		LinearLayout header = Ui.row(this);
 		Ui.fill(header, tabScroll);
 		header.addView(Ui.button(this, R.drawable.ic_settings, "Settings", 48, () -> startActivity(new Intent(this, SettingsActivity.class))));
-		build("Library", header, sort.buttons[0], sort.buttons[1], sort.buttons[2], action);
+		build("Library", header, hidden, sort.buttons[0], sort.buttons[1], sort.buttons[2], action);
 		if (state == null && !(isAllowed(AUDIO) && isAllowed(VIDEO))) requestPermissions(EITHER, 0);
 	}
 
@@ -110,6 +116,10 @@ public final class LibraryActivity extends ListScreen {
 		Page page = page();
 		setHeading(page.title());
 		for (View button : sort.buttons) button.setVisibility(page.isSortable() ? View.VISIBLE : View.GONE);
+		boolean hides = Prefs.isOn(this, Prefs.HIDE);
+		hidden.setVisibility(page.canHide() ? View.VISIBLE : View.GONE);
+		hidden.setContentDescription(hides ? "Show hidden files" : "Hide hidden files");
+		Ui.tint(hidden, hides ? Ui.DIM : Ui.accent(this));
 		action.setImageResource(page.actionIcon());
 		action.setContentDescription(page.actionLabel());
 		action.setVisibility(page.hasAction() ? View.VISIBLE : View.INVISIBLE);

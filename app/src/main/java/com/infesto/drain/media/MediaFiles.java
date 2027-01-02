@@ -9,7 +9,6 @@ import android.webkit.MimeTypeMap;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -69,13 +68,13 @@ public final class MediaFiles {
 		return dot > 0 ? name.substring(0, dot) : name;
 	}
 
-	/** Adds the visible subfolders and playable files of folder, each sorted by name. */
-	public static void list(File folder, List<File> folders, List<File> files) {
+	/** Adds the subfolders and playable files of folder, each sorted by name. */
+	public static void list(File folder, boolean withHidden, List<File> folders, List<File> files) {
 		File[] children = folder.listFiles();
 		if (children == null) return;
 		Arrays.sort(children, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
 		for (File child : children) {
-			if (child.getName().startsWith(".")) continue;
+			if (!withHidden && child.getName().startsWith(".")) continue;
 			// By name first: asking the disk about every file is slow in big folders
 			if (isPlayable(child.getName())) {
 				files.add(child);
@@ -83,16 +82,5 @@ public final class MediaFiles {
 				folders.add(child);
 			}
 		}
-	}
-
-	/** Paths of the playable files in folder, with those of its subfolders after them. */
-	public static List<String> paths(File folder) {
-		List<File> folders = new ArrayList<>();
-		List<File> files = new ArrayList<>();
-		list(folder, folders, files);
-		List<String> paths = new ArrayList<>();
-		for (File file : files) paths.add(file.getPath());
-		for (File child : folders) paths.addAll(paths(child));
-		return paths;
 	}
 }

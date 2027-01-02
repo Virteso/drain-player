@@ -1,9 +1,9 @@
 # Drain Player
 A tiny Android music and video player (Android 11+): plain Java on the framework, no libraries.
 
-- **Library**: the main screen. Tabs for music and videos by folder, the video history, artists, albums, genres, playlists and files, sorted by name, last change or duration
+- **Library**: the main screen. Tabs for music and videos by folder, the video history, artists, albums, genres, playlists and files, sorted by name, last change or duration. Playing a folder follows that order. An eye button shows hidden files, for which Android asks to allow access to all files
 - **Player**: album art, seeking, shuffle and repeat, gapless playback, media notification and headset buttons
-- **Video**: full screen with the same controls, decoded in hardware. Swiping sideways seeks, faster the further it goes, and double tapping by a few seconds (a setting). Pauses when left; its sound can go on from the notification. The sound is left to the audio DSP like music, also while watching, if the device supports the format
+- **Video**: full screen with the same controls, decoded in hardware. Swiping sideways seeks, faster the further it goes, and double tapping by a few seconds (a setting), and again with each further tap. Pauses when left; its sound can go on from the notification. The sound is left to the audio DSP like music, also while watching, if the device supports the format
 - **Subtitles**: srt, vtt and ass files next to the video or opened by hand, and the text tracks in mkv and mp4 files. They look as set in Android's caption settings. Lines shown at the same time each keep their own row
 - **Opening videos** from file managers and other apps
 - **History**: the watched videos. They continue where they were stopped, unless this is turned off

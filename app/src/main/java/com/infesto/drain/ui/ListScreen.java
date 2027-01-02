@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -426,6 +427,13 @@ public abstract class ListScreen extends Activity {
 	private void askAgain() {
 		if (shouldShowRequestPermissionRationale(permissions()[0])) requestPermissions(permissions(), 0);
 		else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+	}
+
+	/** Asks for the access to all files, without which Android leaves hidden ones out of folders. */
+	public static void askForHidden(Activity activity) {
+		if (Prefs.isOn(activity, Prefs.HIDE) || Environment.isExternalStorageManager()) return;
+		Ui.toast(activity, "Hidden files need access to all files");
+		activity.startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", activity.getPackageName(), null)));
 	}
 
 	private LinearLayout newRow() {
